@@ -1,0 +1,14 @@
+# Only the tools and docs are tracked; iOS files, keys, archives and logs never are.
+/*
+!/.gitignore
+!/README.md
+!/.gitattributes
+!/tools/
+*.dmg.aea.key
+*.tar
+*.log
+*.exe
+__pycache__/
+/tools/slim/slim
+/tools/measure/pages/pages
+/tools/compact-docker.ps1
