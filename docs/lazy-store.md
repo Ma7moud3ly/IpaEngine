@@ -132,6 +132,7 @@ STORE=http://127.0.0.1:47124 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-bo
 
 - A new install is idle, and Android gives an idle app no network, adb reverse included: `install-slim.sh` runs `am set-inactive PKG false`.
 - dyld's prebuilt loaders hold each file's mtime: the store keeps a file's times when it writes into it.
+- `slim pack -langs en` leaves out other languages' `.lproj` folders (209,708 entries; on the Poco the root is 2.88 GiB instead of 3.77). With it the first start stalls at the Apple logo after `budd`; a second start boots. The cause is not found yet.
 - Every ikernel path that opens a file the guest names fetches it first (`lazy::complete`): open, exec, code signatures (`codesign.cpp`), open by ID, file copies.
 
 - A part used for the first time needs the network (step 5 on).

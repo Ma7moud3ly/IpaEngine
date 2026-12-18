@@ -59,7 +59,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: slim pack -tar SYSTEM.tar -pages PAGES.json[,...] [-block 1M] [-small 64K] [-exec] -o SLIM.tar")
+	fmt.Fprintln(os.Stderr, "usage: slim pack -tar SYSTEM.tar -pages PAGES.json[,...] [-block 1M] [-small 64K] [-exec] [-langs en,...] -o SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim unpack -C DIR [-listen ADDR] < SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim send -to ADDR SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim scan -C DIR [-min 64K] -o DATA.json")
@@ -143,6 +143,7 @@ func parseSize(s string) (int64, error) {
 
 func pack(args []string) error {
 	var in, pagesArg, out string
+	var langs []string
 	block, small := int64(1<<20), int64(64<<10)
 	exec := false
 	for i := 0; i < len(args); i++ {
@@ -167,6 +168,8 @@ func pack(args []string) error {
 			small, err = parseSize(next())
 		case "-exec":
 			exec = true
+		case "-langs":
+			langs = strings.Split(next(), ",")
 		default:
 			usage()
 		}
@@ -191,7 +194,7 @@ func pack(args []string) error {
 		return err
 	}
 	tr, tw := tar.NewReader(src), tar.NewWriter(dst)
-	var whole, partial, holes, files, dirs, links int
+	var whole, partial, holes, files, dirs, links, dropped int
 	var kept, size int64
 	for {
 		h, err := tr.Next()
@@ -203,6 +206,10 @@ func pack(args []string) error {
 		}
 		name := strings.TrimPrefix(h.Name, "./")
 		if strings.HasPrefix(name, "root/private/var/") || strings.HasPrefix(name, "root/private/xarts/") {
+			continue
+		}
+		if langs != nil && otherLang(name, langs) {
+			dropped++
 			continue
 		}
 		o := &tar.Header{Typeflag: h.Typeflag, Name: name, Linkname: h.Linkname, Mode: h.Mode,
@@ -285,7 +292,32 @@ func pack(args []string) error {
 	}
 	fmt.Printf("%d dirs, %d links, %d files (%.1f MB): %d whole, %d partial, %d holes only; data kept %.1f MB\n",
 		dirs, links, files, mb(size), whole, partial, holes, mb(kept))
+	if langs != nil {
+		fmt.Printf("%d entries in other languages' .lproj folders left out\n", dropped)
+	}
 	return nil
+}
+
+// otherLang tells whether name is in a LANG.lproj folder of a language not in langs. Base is
+// always kept; "en" keeps en, en_GB, en-GB and English.
+func otherLang(name string, langs []string) bool {
+	for _, c := range strings.Split(name, "/") {
+		l, ok := strings.CutSuffix(c, ".lproj")
+		if !ok || l == "Base" {
+			continue
+		}
+		keep := false
+		for _, k := range langs {
+			if l == k || strings.HasPrefix(l, k+"_") || strings.HasPrefix(l, k+"-") || k == "en" && l == "English" {
+				keep = true
+				break
+			}
+		}
+		if !keep {
+			return true
+		}
+	}
+	return false
 }
 
 func unpack(args []string) error {
