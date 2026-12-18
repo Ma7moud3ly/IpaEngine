@@ -45,6 +45,8 @@ func main() {
 		err = send(os.Args[2:])
 	case "scan":
 		err = scan(os.Args[2:])
+	case "serve":
+		err = serve(os.Args[2:])
 	default:
 		usage()
 	}
@@ -59,6 +61,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       slim unpack -C DIR [-listen ADDR] < SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim send -to ADDR SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim scan -C DIR [-min 64K] -o DATA.json")
+	fmt.Fprintln(os.Stderr, "       slim serve -tar SYSTEM.tar [-addr 127.0.0.1:47124]")
 	os.Exit(2)
 }
 

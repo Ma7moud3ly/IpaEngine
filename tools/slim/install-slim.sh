@@ -3,6 +3,9 @@
 # phone: unpacks it into the app's data, rewrites the dyld cache for this phone's processor
 # (fwprep cache -cpu-only) and makes a new Data volume (fwprep data).
 #   tools/slim/install-slim.sh SLIM.tar
+# For a root whose missing parts are fetched (docs/lazy-store.md), STORE is the store's source,
+# slim serve on this computer: STORE=http://127.0.0.1:47124 tools/slim/install-slim.sh BOOT.tar.
+# The phone reaches it through adb reverse; files/store.source makes the app start the store.
 set -e
 export MSYS_NO_PATHCONV=1  # Git Bash on Windows: keep /data/... paths as they are
 PKG=dev.ipa.runtime
@@ -54,8 +57,27 @@ adb shell run-as $PKG test -e files/root/sbin/launchd || { echo "install-slim: t
 
 echo "install-slim: rewriting the dyld cache for this processor"
 adb shell "run-as $PKG $LIB/libfwprep.so cache -cpu-only files/$DYLD"
+if [ -n "$STORE" ]; then
+  PORT_STORE=${STORE##*:}
+  adb reverse tcp:$PORT_STORE tcp:$PORT_STORE >/dev/null
+  # A new install is idle, and an idle app has no network: not even the store's adb reverse.
+  adb shell am set-inactive $PKG false
+  adb shell "run-as $PKG sh -c 'echo $STORE > files/store.source'"
+  # A store of its own for the Data volume: newfs_apfs's libraries are fetched too.
+  adb shell "run-as $PKG sh -c 'cd files && exec $LIB/libfwprep.so store -root \$PWD/root -source $STORE'" > store-install.log 2>&1 &
+  STORE_PID=$!
+  until adb shell run-as $PKG test -S files/store.sock; do
+    kill -0 $STORE_PID 2>/dev/null || { cat store-install.log >&2; exit 1; }
+    sleep 1
+  done
+fi
 echo "install-slim: making the Data volume"
 adb shell "run-as $PKG sh -c 'cd files && $LIB/libfwprep.so data -root \$PWD/root -ikernel $LIB/libikernel.so'"
+if [ -n "$STORE" ]; then
+  kill $STORE_PID 2>/dev/null
+  adb shell "run-as $PKG pkill -f 'libfwprep.so store'" 2>/dev/null
+  adb shell run-as $PKG rm -f files/store.sock
+fi
 # Folders of the Data volume that restore makes and fwprep data does not: securityd cannot
 # make its keychain without Keychains.
 adb shell run-as $PKG sh -c "'mkdir -p files/root/private/var/Keychains && chmod 755 files/root/private/var/Keychains'"

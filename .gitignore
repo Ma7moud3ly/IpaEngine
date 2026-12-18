@@ -4,6 +4,7 @@
 !/README.md
 !/.gitattributes
 !/tools/
+!/docs/
 *.dmg.aea.key
 *.tar
 *.log
