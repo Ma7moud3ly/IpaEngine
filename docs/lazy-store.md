@@ -18,8 +18,10 @@ A real run of zeros that is a hole is fetched once and written as zeros.
    wait on the socket                         rewrite code for this CPU      step 2: Apple's IPSW
    ◀──────────── done ──────────────────────  pwrite into the file
    mmap the piece over the hole, go on        reply to every waiter
- other files: open() of a file with holes
+ other files up to 1 MiB: open() of a file with holes
    ──── need(file, whole) ──▶ … ◀── done; open goes on
+ larger files: a read, or a fault in a mapping of the file
+   ──── need(file, 256 KB pieces) ──▶ … ◀── done; read or access goes on
 ```
 
 ### ikernel (`kernel/lazy.cpp`)
@@ -28,7 +30,12 @@ On when `store.sock` (beside the root) answers at boot; otherwise nothing change
 
 - **Dyld cache.** `map_cache_file` (`kernel/loader.cpp`) maps each file's data runs as now and its holes `PROT_NONE`, at 64 KB pieces. The layout is found once and inherited across fork like the rest of the cache layout.
 - **Fault.** A new step in the SIGSEGV chain (`kernel/signals.cpp`, next to `memobj::on_remote_fault`): an address in a `PROT_NONE` cache piece sends `need` to the store over `files/store.sock` and blocks on the reply. It then maps the piece from the file (`MAP_PRIVATE | MAP_FIXED`, the mapping's own protection) and returns, so the instruction runs again. A process whose piece another process already fetched finds data there and only maps it.
-- **Other files.** `do_open` (`kernel/bsd.cpp`) and the loader's open of executables: a file with a hole (`SEEK_HOLE` before its size) is completed first with one `need(file, whole)`. Dyld cache files are left out; their pieces come by fault.
+- **Other files.** A file of up to 1 MiB with a hole is fetched whole when it is opened (`lazy::opened` in `do_open` and open by ID). A larger one comes in 256 KB pieces:
+  - `read`, `readv`, `pread`, `preadv` fetch the pieces they cover first (`lazy::before_read`). A file with all its blocks costs one `fstat`.
+  - A mapping of it (`do_mmap`) gets its holes `PROT_NONE`, as the cache does, and a fault fetches the piece (`lazy::map_file`). An executable mapping is fetched first, as the TSD rewrite reads all of it.
+  - Whole, whatever the size: the loader's executables, code signatures (`codesign.cpp`), file copies.
+  - Not fetched: `aio_read`.
+- **Mappings.** Every mapping kept track of (the cache's and other files') is in a table by address, with a state byte a page from a shared pool. `munmap` and a mapping over one take its range out (`lazy::forget`); a new process image keeps only the cache's (`lazy::drop_files`). The fault handler reads the table without a lock (a sequence count), and maps a fetched piece only if the mapping is still there.
 - **System calls.** A buffer in a cache hole passed to a system call gives `EFAULT`, not SIGSEGV. A BSD call that fails with `EFAULT` fetches the pieces its arguments point into (a pointer's length taken from the next argument) and goes again (`lazy::fill_args`, `trap.cpp`). `copy_in`, `read_guest_bytes` (Mach messages, `vm_read`) and `memobj::prepare_write` fetch before they fail. A string longer than its piece, or a buffer whose length is not the next argument, can still fail.
 - **Re-entry.** A fault in a thread that is fetching (from a signal handler) is not fetched: it would wait for itself.
 - **Protection.** After the guest's `mprotect` or `mach_vm_protect`, holes in the range go back to `PROT_NONE` and remember the new protection. Between the two calls another thread could read zeros from a hole there.
