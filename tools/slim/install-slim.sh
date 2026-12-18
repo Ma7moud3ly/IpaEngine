@@ -6,6 +6,8 @@
 # For a root whose missing parts are fetched (docs/lazy-store.md), STORE is the store's source,
 # slim serve on this computer: STORE=http://127.0.0.1:47124 tools/slim/install-slim.sh BOOT.tar.
 # The phone reaches it through adb reverse; files/store.source makes the app start the store.
+# PROFILE (default recipes/boot.profile, from slim profile) becomes files/store.prefetch: the
+# store then fetches those ranges ahead of iOS at the first boot. PROFILE=none leaves it out.
 set -e
 export MSYS_NO_PATHCONV=1  # Git Bash on Windows: keep /data/... paths as they are
 PKG=dev.ipa.runtime
@@ -76,7 +78,14 @@ adb shell "run-as $PKG sh -c 'cd files && $LIB/libfwprep.so data -root \$PWD/roo
 if [ -n "$STORE" ]; then
   kill $STORE_PID 2>/dev/null
   adb shell "run-as $PKG pkill -f 'libfwprep.so store'" 2>/dev/null
-  adb shell run-as $PKG rm -f files/store.sock
+  adb shell run-as $PKG rm -f files/store.sock files/store.prefetch files/store.prefetch.done
+  PROFILE=${PROFILE:-$HERE/recipes/boot.profile}
+  if [ "$PROFILE" != none ] && [ -f "$PROFILE" ]; then
+    command -v cygpath >/dev/null && PROFILE=$(cygpath -m "$PROFILE")
+    adb push -q "$PROFILE" /data/local/tmp/ipa-prefetch >/dev/null
+    adb shell "run-as $PKG cp /data/local/tmp/ipa-prefetch files/store.prefetch"
+    adb shell rm -f /data/local/tmp/ipa-prefetch
+  fi
 fi
 # Folders of the Data volume that restore makes and fwprep data does not: securityd cannot
 # make its keychain without Keychains.

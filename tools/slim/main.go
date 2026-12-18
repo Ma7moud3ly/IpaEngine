@@ -47,6 +47,8 @@ func main() {
 		err = scan(os.Args[2:])
 	case "serve":
 		err = serve(os.Args[2:])
+	case "profile":
+		err = profile(os.Args[2:])
 	default:
 		usage()
 	}
@@ -62,6 +64,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       slim send -to ADDR SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim scan -C DIR [-min 64K] -o DATA.json")
 	fmt.Fprintln(os.Stderr, "       slim serve -tar SYSTEM.tar [-addr 127.0.0.1:47124]")
+	fmt.Fprintln(os.Stderr, "       slim profile -o PROFILE FETCH.log...")
 	os.Exit(2)
 }
 

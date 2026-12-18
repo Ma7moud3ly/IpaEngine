@@ -95,7 +95,15 @@ Pieces stay as written: plain, in the file. Compression on the phone (pieces kep
 
 ## Running it
 
-With this build of the APK (ikernel, fwprep store, `LazyStore`) and of `slim`, in Git Bash:
+The APK, built in Docker from `idroid/` (PowerShell):
+
+```
+docker run --rm -t -v "${PWD}\..:/work" -w /work/idroid -v ipa-gomod:/gomod -v ipa-gocache:/gocache -e GOMODCACHE=/gomod -e GOCACHE=/gocache ipa-apk-builder sh -c "scripts/use-idroid-prebuilt.sh ../prebuilt/idroid-installed.apk && scripts/build-gpu.sh host && scripts/build.sh && scripts/build-applaunch.sh && scripts/build-apk.sh"
+```
+
+`scripts/build-gpu.sh host` takes the GPU library from `build/gpu/dist`, built with the Adreno 618 patch (`scripts/build-gpu.sh lib`). Without it the APK carries iDroid's own library, which gives the Adreno 618 no Metal device: the Home Screen draws on the CPU, and apps that need Metal stop at launch.
+
+With that APK and `slim`, in Git Bash:
 
 ```
 tools/slim/slim.exe serve -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar"
@@ -109,7 +117,7 @@ adb shell run-as dev.ipa.runtime sh -c "'rm -rf files/root files/disks'"
 STORE=http://127.0.0.1:47124 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-boot.tar
 ```
 
-`install-slim.sh` runs a store of its own while it makes the Data volume, sets up `adb reverse`, and writes `files/store.source`. The `adb reverse` goes when the phone is unplugged: run `adb reverse tcp:47124 tcp:47124` again before opening the app. Turn on app mode as in the README, open the app, and watch `files/store-fetch.log`.
+`install-slim.sh` runs a store of its own while it makes the Data volume, sets up `adb reverse`, writes `files/store.source`, and copies the prefetch profile (`tools/slim/recipes/boot.profile`, or `PROFILE=FILE`; `PROFILE=none` for none) to `files/store.prefetch`. The `adb reverse` goes when the phone is unplugged: run `adb reverse tcp:47124 tcp:47124` again before opening the app. Turn on app mode as in the README, open the app, and watch `files/store-fetch.log`.
 
 ## Steps
 
@@ -118,7 +126,7 @@ STORE=http://127.0.0.1:47124 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-bo
 3. `fwprep store` with the PC source; the PC server (`slim serve`) (done).
 4. Test: boot set only, then app mode with TestIosBuid. Every part comes from the PC; the log is the first profile. Boot set: done. The Poco reached the Home Screen from `ios-boot.tar`; install and first boot fetched 2.59 GB (the cache 1.36 GB in 64 KB pieces, 1.23 GB of whole files in 8,845 files). App mode: not yet.
 5. Apple source.
-6. Profiles and background prefetch.
+6. Profiles and background prefetch (done). `slim profile -o boot.profile FETCH.log...` joins a fetch log's ranges by file, in the order iOS first used them; `recipes/boot.profile` is from the boot and TestIosBuid's first launch (14,940 runs, 2.17 GB). At start the store fetches the profile in 1 MiB pieces, four at a time, while iOS boots; while ikernel's own requests are being fetched, one piece at a time goes on. A range being fetched is claimed, and a fetch overlapping it waits for it. When all of it is there the profile becomes `store.prefetch.done`. Prefetched lines in the fetch log have a seventh column, `prefetch`, which `slim profile` leaves out. On the Poco, the first boot reached the Home Screen in about 4 minutes, from about 8: the prefetch fetched 1.43 GB in 126 s, iOS waited on the network only in the first 100 s, and the rest is iOS's own first start.
 
 ## Limits
 
