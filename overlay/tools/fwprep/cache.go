@@ -1393,6 +1393,9 @@ func refreshCachePatches(root string) error {
 	if b, err := os.ReadFile(stamp); err == nil && string(b) == version {
 		return nil
 	}
+	if err := fetchPatchTargets(root, dir); err != nil {
+		return err
+	}
 	if err := patchCache(dir); err != nil {
 		return err
 	}

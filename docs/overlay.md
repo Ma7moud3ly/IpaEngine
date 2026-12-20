@@ -114,7 +114,7 @@ them.
 | `kernel/trap.cpp` | Retries a syscall that got EFAULT on a missing cache page. |
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. |
 | `tools/fwprep/main.go` | Adds the `ranges` and `store` commands, and `cache -cpu-only`. |
-| `tools/fwprep/cache.go` | `cache -cpu-only`: only the code rewrites for the phone's CPU. |
+| `tools/fwprep/cache.go` | `cache -cpu-only`: only the code rewrites for the phone's CPU. Before the boot job adds new code patches, fetches their bytes from the lazy store (`lazypatch.go`). |
 | `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs. |
 | `scripts/build-apk.sh` | Packs `ipa-launch`; renames the package to `APP_ID`. |
 | `app/.../MainActivity.java` | App mode keeps Android's bars. |

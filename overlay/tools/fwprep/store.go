@@ -253,8 +253,9 @@ func (s *store) fill(p string, off, n int64, ahead bool) (int64, error) {
 		times := []syscall.Timespec{sys.Atim, sys.Mtim}
 		defer syscall.UtimesNano(p, times)
 	}
-	// To a whole block: a block written in part would be data, the rest of it zeros.
+	// To whole blocks: a block written in part would be data, the rest of it zeros.
 	end := (off + n + 4095) &^ 4095
+	off &^= 4095
 	if end > st.Size() {
 		end = st.Size()
 	}

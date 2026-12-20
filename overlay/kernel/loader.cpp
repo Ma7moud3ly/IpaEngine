@@ -322,6 +322,8 @@ void apply_cache_words(const char* host_dir, const char* file) {
     words[count++] = {addr, static_cast<uint32_t>(w)};
     line = *end ? end + 1 : end;
   }
+  // Lazy store: the words' pages are fetched first (this runs before the fault handler).
+  for (int i = 0; i < count; i++) lazy::fill(words[i].addr, 4);
   for (int i = 0; i < count; i++)
     if (*reinterpret_cast<uint32_t*>(words[i].addr) != words[i].word &&
         !vm::write_code(words[i].addr, &words[i].word, 4))
