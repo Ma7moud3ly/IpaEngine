@@ -706,7 +706,7 @@ func appMode(root string) bool {
 }
 
 // Bump whenever appModeDisabledLabels or the extensions pruneAppMode removes change.
-const appModePruneVersion = "app-v2\n"
+const appModePruneVersion = "app-v3\n"
 
 // appModeStamp is what app mode adds to .launchd.pruned: turning app mode on or off prunes
 // again from .orig.
@@ -732,6 +732,18 @@ var appModeDisabledLabels = []string{
 	"com.apple.safetyalertsd",
 	"com.apple.bookassetd",
 	"com.apple.photoanalysisd",
+	// Siri: its asset subscriptions download its speech models (about 700 MB). Dictation
+	// (corespeechd, localspeechrecognition) and com.apple.siriactionsd stay.
+	"com.apple.assistantd",
+	"com.apple.assistant_service",
+	"com.apple.assistant_cdmd",
+	"com.apple.siriinferenced",
+	"com.apple.siri.sirireaderd",
+	"com.apple.SiriTTSTrainingAgent",
+	"com.apple.speechmodeltrainingd",
+	"com.apple.speechmaintenanced",
+	"com.apple.systemvoiceassistant",
+	"com.apple.campo",
 }
 
 // appModeKeptExtensions are the posters app mode keeps: the ones PosterBoard falls back on.

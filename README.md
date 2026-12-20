@@ -92,6 +92,8 @@ adb shell "run-as ma7moud3ly.ipa.runtime sh -c 'mkdir -p files/root/private/var/
 
 Turn it off: `adb shell run-as ma7moud3ly.ipa.runtime rm files/root/private/var/idroid/app-mode`.
 
+App mode also removes the Home Screen's widgets and wallpapers, some background daemons, and Siri (`appModeDisabledLabels` in `overlay/tools/fwprep/launchd.go`), so Siri's speech models (about 700 MB) are not downloaded. Dictation stays.
+
 ### Reusing iDroid's iOS on the same phone
 
 To reuse iDroid's iOS instead of downloading it, install both apps on the phone, then run (Git Bash):
