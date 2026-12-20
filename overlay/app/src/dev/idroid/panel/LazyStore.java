@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package dev.idroid.panel;
+
+import android.content.Context;
+import android.util.Log;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+/**
+ * The lazy store (fwprep store; docs/lazy-store.md in IPA Runtime): fetches the parts of the
+ * root iOS touches that are not on the phone yet. Started before iOS boots when
+ * files/store.source names where the parts come from (for now slim serve on the PC, reached
+ * through adb reverse: http://127.0.0.1:47124). It listens on files/store.sock and logs its
+ * fetches to files/store-fetch.log.
+ */
+final class LazyStore {
+    private static final String TAG = "iDroid";
+    private static Process running;
+
+    private LazyStore() { }
+
+    static synchronized void start(Context c, File root) {
+        File files = root.getParentFile();
+        File sourceFile = new File(files, "store.source");
+        if (!sourceFile.exists()) return;
+        if (running != null && running.isAlive()) return;
+        File fwprep = new File(c.getApplicationInfo().nativeLibraryDir, "libfwprep.so");
+        File sock = new File(files, "store.sock");
+        try {
+            String source = new String(Files.readAllBytes(sourceFile.toPath()), StandardCharsets.UTF_8).trim();
+            sock.delete();
+            running = new ProcessBuilder(fwprep.getPath(), "store", "-root", root.getPath(), "-source", source)
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.appendTo(new File(files, "store.log")))
+                    .start();
+            // ikernel looks for the socket when it maps the cache.
+            for (int i = 0; i < 50 && !sock.exists() && running.isAlive(); i++) Thread.sleep(100);
+            if (!sock.exists()) Log.w(TAG, "the lazy store did not start (files/store.log)");
+        } catch (IOException e) {
+            Log.w(TAG, "cannot start the lazy store", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

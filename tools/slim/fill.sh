@@ -4,7 +4,7 @@
 #   tools/slim/fill.sh SYSTEM.tar /usr/libexec/lockdownd ...   (paths as iOS sees them)
 set -e
 export MSYS_NO_PATHCONV=1
-PKG=dev.ipa.runtime
+PKG=ma7moud3ly.ipa.runtime
 TAR=$1
 shift
 [ -f "$TAR" ] && [ $# -gt 0 ] || { echo "usage: fill.sh SYSTEM.tar PATH..." >&2; exit 2; }

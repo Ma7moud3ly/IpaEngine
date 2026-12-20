@@ -54,12 +54,12 @@ need OFFSET LENGTH HOSTPATH\n
 
 Decimal numbers; `HOSTPATH` is the file's path on the phone. The store answers `ok\n` once the file has data in that range, or `err ERRNO\n`. A piece is 64 KB of the file (16 KB in the dyld cache), cut to its mapping; a whole file is `need 0 SIZE PATH`.
 
-### Store (`fwprep store`, `tools/fwprep/store.go`)
+### Store (`fwprep store`, `overlay/tools/fwprep/store.go`)
 
 A host process the app starts before iOS boots (`LazyStore.java`, called first in `GuestFiles.install`) when `files/store.source` holds the source's address. It listens on `files/store.sock`, writes what it prints to `files/store.log`, and its fetches to `files/store-fetch.log` (a line each: time in ms, archive name, offset, length asked, bytes fetched, ms).
 
 - One fetch per piece: requests for a piece already in flight wait for it.
-- **Code rewrite.** A piece of the cache's code gets the same rewrite as `fwprep cache -cpu-only` (`rewriteCode` in `tools/fwprep/cache.go`): the instruction sections of the images in an executable mapping, or the stubs of one with no image. The cache's mappings, image list and paths come from the phone's files (the boot set); an image's sections from its load commands, read from the source. `emptySlotCheckAt` reads the words it needs beyond the piece from the source.
+- **Code rewrite.** A piece of the cache's code gets the same rewrite as `fwprep cache -cpu-only` (`rewriteCode` in `overlay/tools/fwprep/cache.go`): the instruction sections of the images in an executable mapping, or the stubs of one with no image. The cache's mappings, image list and paths come from the phone's files (the boot set); an image's sections from its load commands, read from the source. `emptySlotCheckAt` reads the words it needs beyond the piece from the source.
 - **Write.** `pwrite` into the root's file, then reply.
 - **Log.** Every fetch is logged (file, offset, length, time): this is the exact list of what apps use, with no read-ahead.
 
@@ -79,7 +79,7 @@ What is unpacked at install, before any fetch, and must never be fetched:
 `tools/slim/boot_set.py` lists it (`tools/slim/recipes/boot.json`: 3.3 MB of the cache, 21 other files), and `slim pack` builds the root from it; prefetch profiles add to it:
 
 ```
-python tools/slim/boot_set.py "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" --loader idroid/kernel/loader.cpp --files tools/slim/recipes/app2-install.json -o tools/slim/recipes/boot.json
+python tools/slim/boot_set.py "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" --loader overlay/kernel/loader.cpp --files tools/slim/recipes/app2-install.json -o tools/slim/recipes/boot.json
 tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages tools/slim/recipes/boot.json -block 64K -small 0 -o D:/ipa-runtime/ios-boot.tar
 tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages tools/slim/recipes/boot.json -block 64K -small 0 -langs en -o D:/ipa-runtime/ios-boot-en.tar
 ```
@@ -100,13 +100,13 @@ Pieces stay as written: plain, in the file. Compression on the phone (pieces kep
 
 ## Running it
 
-The APK, built in Docker from `idroid/` (PowerShell):
+The APK, built from the overlay (Git Bash; [overlay.md](overlay.md)):
 
 ```
-docker run --rm -t -v "${PWD}\..:/work" -w /work/idroid -v ipa-gomod:/gomod -v ipa-gocache:/gocache -e GOMODCACHE=/gomod -e GOCACHE=/gocache ipa-apk-builder sh -c "scripts/use-idroid-prebuilt.sh ../prebuilt/idroid-installed.apk && scripts/build-gpu.sh host && scripts/build.sh && scripts/build-applaunch.sh && scripts/build-apk.sh"
+sh tools/overlay/build.sh
 ```
 
-`scripts/build-gpu.sh host` takes the GPU library from `build/gpu/dist`, built with the Adreno 618 patch (`scripts/build-gpu.sh lib`). Without it the APK carries iDroid's own library, which gives the Adreno 618 no Metal device: the Home Screen draws on the CPU, and apps that need Metal stop at launch.
+The GPU library must have the Adreno 618 patch: iDroid's has it since v0.11.0. Without it the Adreno 618 has no Metal device: the Home Screen draws on the CPU, and apps that need Metal stop at launch.
 
 With that APK and `slim`, in Git Bash:
 
@@ -117,8 +117,8 @@ tools/slim/slim.exe serve -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar"
 Then, in another window, a clean install of the boot root:
 
 ```
-adb shell am force-stop dev.ipa.runtime
-adb shell run-as dev.ipa.runtime sh -c "'rm -rf files/root files/disks'"
+adb shell am force-stop ma7moud3ly.ipa.runtime
+adb shell run-as ma7moud3ly.ipa.runtime sh -c "'rm -rf files/root files/disks'"
 STORE=http://127.0.0.1:47124 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-boot.tar
 ```
 

@@ -8,7 +8,7 @@ on Android (System/Library/xpc, the registry, the camera profiles, SystemVersion
 dyld folder's own files) and the files of --files (page measurements, such as making the
 Data volume). The output is page measurements' JSON, for slim pack -pages.
 
-    python tools/slim/boot_set.py SYSTEM.tar --loader idroid/kernel/loader.cpp [--files A.json] -o BOOT.json
+    python tools/slim/boot_set.py SYSTEM.tar --loader overlay/kernel/loader.cpp [--files A.json] -o BOOT.json
 """
 import argparse
 import json

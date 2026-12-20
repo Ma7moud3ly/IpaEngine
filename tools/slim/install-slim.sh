@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs a slim iOS root (slim pack) into IPA Runtime (dev.ipa.runtime) on the connected
+# Installs a slim iOS root (slim pack) into IPA Runtime (ma7moud3ly.ipa.runtime) on the connected
 # phone: unpacks it into the app's data, rewrites the dyld cache for this phone's processor
 # (fwprep cache -cpu-only) and makes a new Data volume (fwprep data).
 #   tools/slim/install-slim.sh SLIM.tar
@@ -10,7 +10,7 @@
 # store then fetches those ranges ahead of iOS at the first boot. PROFILE=none leaves it out.
 set -e
 export MSYS_NO_PATHCONV=1  # Git Bash on Windows: keep /data/... paths as they are
-PKG=dev.ipa.runtime
+PKG=ma7moud3ly.ipa.runtime
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$HERE/slim
 SEND=$HERE/slim.exe; [ -f "$SEND" ] || SEND=$HERE/slim-host  # this computer's build of slim

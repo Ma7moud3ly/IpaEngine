@@ -4,6 +4,10 @@
 !/README.md
 !/.gitattributes
 !/tools/
+!/overlay/
+!/upstream/
+!/.gitmodules
+!/overlay.lock
 !/docs/
 *.dmg.aea.key
 *.tar
@@ -13,3 +17,8 @@ __pycache__/
 /tools/slim/slim
 /tools/measure/pages/pages
 /tools/compact-docker.ps1
+*.jks
+*.keystore
+*.p12
+local.properties
+release.keystore

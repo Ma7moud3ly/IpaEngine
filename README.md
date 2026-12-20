@@ -10,28 +10,25 @@ Run an unencrypted `.ipa` on Android, built on [iDroid](https://github.com/tiann
 
 ## Runtime APK
 
-`idroid/` is the fork, on branch `ipa-runtime`: package `dev.ipa.runtime`, named "IPA Runtime". It installs next to iDroid.
+The app is iDroid, untouched, as a submodule (`upstream/idroid`), with our files over it (`overlay/`). Package `ma7moud3ly.ipa.runtime`, named "IPA Runtime". It installs next to iDroid.
 
 ### Building the APK (Windows, Docker)
 
-The Mac-built and GPU parts come from iDroid v0.9's APK (`prebuilt/idroid-installed.apk`, pulled from the S23); the rest builds in Docker. In PowerShell, from `ipa-runtime\idroid`:
+In Git Bash, from `ipa-runtime`:
 
 ```
+git submodule update --init
 docker build -t ipa-apk-builder tools/apk-builder
-docker run --rm -t -v "${PWD}\..:/work" -w /work/idroid -v ipa-gomod:/gomod -v ipa-gocache:/gocache -e GOMODCACHE=/gomod -e GOCACHE=/gocache ipa-apk-builder sh -c "scripts/use-idroid-prebuilt.sh ../prebuilt/idroid-installed.apk && scripts/build.sh && scripts/build-applaunch.sh && scripts/build-apk.sh"
+sh tools/overlay/prebuilt.sh prebuilt/v0.11.0/iDroid-v0.11.0.apk
+sh tools/overlay/build.sh
 ```
 
-The Docker volumes `ipa-gomod` and `ipa-gocache` keep Go's downloads and build cache between runs (`ipa-rustup` and `ipa-cargo` below do the same for Rust).
+- `prebuilt.sh` takes the Mac-built and GPU parts from the APK of the pinned iDroid release (now v0.11.0, from its GitHub release page) into `artifacts/`. Run it once for each release.
+- `build.sh` builds `out/ipa-runtime.apk`.
 
-The APK is `build/apk/idroid.apk`. Keep `build/debug.keystore`: later builds must be signed with it to install over this one.
+[docs/overlay.md](docs/overlay.md) covers the layout, the overrides and moving to a new iDroid release (`tools/overlay/sync.sh`).
 
-To build the GPU library and host from source with this tree's patches (`idroid/gpu/patches`), instead of iDroid's prebuilt ones (the guest bundle and Turnip still come from the APK):
-
-```
-docker run --rm -t -v "${PWD}\..:/work" -w /work/idroid -v ipa-gomod:/gomod -v ipa-gocache:/gocache -e GOMODCACHE=/gomod -e GOCACHE=/gocache -v ipa-rustup:/rustup -v ipa-cargo:/cargo -e RUSTUP_HOME=/rustup -e CARGO_HOME=/cargo ipa-apk-builder sh -c "scripts/use-idroid-prebuilt.sh ../prebuilt/idroid-installed.apk && scripts/gpu-sources.sh reims-vgpu metal2vulkan libadrenotools && (cd work/src/reims-vgpu && rustup target add aarch64-linux-android) && scripts/build-gpu.sh lib host && scripts/build.sh && scripts/build-applaunch.sh && scripts/build-apk.sh"
-```
-
-`metal2vulkan/storageBuffer16BitAccess-leaves-the-floor-Adreno-618.patch` makes 16-bit buffer access optional, the one feature Turnip on the Adreno 618 lacks.
+iDroid's GPU library runs on the Adreno 618 since v0.11.0 (its `16-bit-storage-buffer-access-leaves-the-floor-Adreno.patch`).
 
 ### Slim iOS root (`tools/slim`)
 
@@ -61,8 +58,8 @@ To repack with what a phone has now (Git Bash), scan its root, then pack from th
 
 ```
 adb push tools/slim/slim /data/local/tmp/ipa-slim
-adb shell "run-as dev.ipa.runtime sh -c 'cp /data/local/tmp/ipa-slim files/ipa-slim && chmod 755 files/ipa-slim && files/ipa-slim scan -C files -o files/slim-data.json'"
-adb exec-out run-as dev.ipa.runtime cat files/slim-data.json > D:/ipa-runtime/slim-data.json
+adb shell "run-as ma7moud3ly.ipa.runtime sh -c 'cp /data/local/tmp/ipa-slim files/ipa-slim && chmod 755 files/ipa-slim && files/ipa-slim scan -C files -o files/slim-data.json'"
+adb exec-out run-as ma7moud3ly.ipa.runtime cat files/slim-data.json > D:/ipa-runtime/slim-data.json
 tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages D:/ipa-runtime/slim-data.json -block 64K -o D:/ipa-runtime/ios-slim.tar
 ```
 
@@ -74,8 +71,8 @@ The smallest root that runs one app in app mode: about 4.06 GB of data. `tools/s
 
 ```
 tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages tools/slim/recipes/app2-data.json,tools/slim/recipes/app2-install.json -block 64K -small 0 -o D:/ipa-runtime/ios-slim-app2.tar
-adb shell am force-stop dev.ipa.runtime
-adb shell run-as dev.ipa.runtime sh -c "'rm -rf files/root files/disks'"
+adb shell am force-stop ma7moud3ly.ipa.runtime
+adb shell run-as ma7moud3ly.ipa.runtime sh -c "'rm -rf files/root files/disks'"
 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-slim-app2.tar
 ```
 
@@ -83,24 +80,24 @@ Then install the app and turn on app mode (below). Holes left can still crash so
 
 `tools/slim/keep_libs.py` lists the dyld cache by whole library instead (the libraries programs and public frameworks link to). It came out larger than app2 and misses libraries loaded at run time.
 
-### App mode (`idroid/guest/applaunch`)
+### App mode (`overlay/guest/applaunch`)
 
 `ipa-launch` runs in iOS from boot. When `/private/var/idroid/app-mode` holds a bundle ID, it opens that app once SpringBoard is up, and opens it again whenever another app or the Home Screen is in front. Without the file it ends at once.
 
 Turn it on for an installed app, then restart iOS (Git Bash):
 
 ```
-adb shell "run-as dev.ipa.runtime sh -c 'mkdir -p files/root/private/var/idroid && echo com.example.app > files/root/private/var/idroid/app-mode'"
+adb shell "run-as ma7moud3ly.ipa.runtime sh -c 'mkdir -p files/root/private/var/idroid && echo com.example.app > files/root/private/var/idroid/app-mode'"
 ```
 
-Turn it off: `adb shell run-as dev.ipa.runtime rm files/root/private/var/idroid/app-mode`.
+Turn it off: `adb shell run-as ma7moud3ly.ipa.runtime rm files/root/private/var/idroid/app-mode`.
 
 ### Reusing iDroid's iOS on the same phone
 
-To reuse iDroid's iOS instead of downloading it, install both apps on the phone, then run (Git Bash, from `idroid/`):
+To reuse iDroid's iOS instead of downloading it, install both apps on the phone, then run (Git Bash):
 
 ```
-sh scripts/import-idroid-firmware.sh
+sh tools/phone/import-idroid-firmware.sh
 ```
 
 It copies the System volume and the OS cryptex from iDroid's data into IPA Runtime's on the phone, then makes a new Data volume with IPA Runtime's `fwprep data`.
@@ -109,7 +106,7 @@ Still iDroid's before publishing (TRADEMARKS.md): the icon and boot picture, the
 
 ## `fwprep ranges`
 
-`tools/fwprep/` adds a subcommand to iDroid's fwprep. It finds the byte ranges of the IPSW that hold a list of files, without downloading the files.
+`overlay/tools/fwprep/` adds a subcommand to iDroid's fwprep. It finds the byte ranges of the IPSW that hold a list of files, without downloading the files.
 
 ```
 fwprep ranges [-device MODEL] [-ipsw URL|PATH] [-o ranges.json] LIST
@@ -130,14 +127,4 @@ Output (`ranges.json`):
 | `missing` | paths not in the images (made by fwprep, iDroid or iOS) |
 | `failed` | paths in an image that could not be read |
 
-### Add to an iDroid checkout
-
-1. Copy `tools/fwprep/ranges.go` and `tools/fwprep/aea/ranges.go` into the same places.
-2. In `tools/fwprep/main.go`, add to the `switch`:
-
-   ```go
-   case "ranges":
-   	err = rangesCmd(os.Args[2:])
-   ```
-
-3. Build with `tools/fwprep/with-apfs.sh build`, as `scripts/build-fwprep.sh` does.
+`ranges.go` and `aea/ranges.go` are in `overlay/tools/fwprep/`; `main.go`'s override adds the command.

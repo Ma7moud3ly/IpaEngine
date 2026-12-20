@@ -19,7 +19,7 @@ An address that crashes again after its block was filled is reported: not a hole
 """
 import argparse, json, mmap, os, re, struct, subprocess, sys, tarfile, tempfile, time
 
-PKG = "dev.ipa.runtime"
+PKG = "ma7moud3ly.ipa.runtime"
 DYLD = "root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld"
 PATHLOG = re.compile(r"^path .* -> /data/(?:data|user/0)/dev\.ipa\.runtime/files/(root/.+)$", re.M)
 NOEXEC = re.compile(r"cannot load (\S.*?): errno 8")

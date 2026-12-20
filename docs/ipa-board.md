@@ -66,13 +66,19 @@ above).
 ## Status
 
 Milestones 1 and 2 work on the Poco X3 NFC (warm start, the job list edited by hand).
-`idroid/guest/board/ipa-board.c` and its `Info.plist` are installed as
+`overlay/guest/board/ipa-board.c` and its `Info.plist` are installed as
 `/System/Library/CoreServices/IPABoard.app`; SpringBoard's job runs it, with only
 `PurpleSystemAppPort`, `com.apple.frontboard.systemappservices`,
 `com.apple.frontboard.workspace`, `com.apple.UIKit.statusbarserver` and
 `com.apple.UIKit.KeyboardManagement.hosted` left in its `MachServices`, and the ipa-launch job
 removed. `scripts/build-board.sh` builds it; for now it is signed with SpringBoard's own
-entitlements (`ENTITLEMENTS=`), which stay out of the repository.
+entitlements (`ENTITLEMENTS=`), which stay out of the repository: they are kept in
+`artifacts/springboard-ent.plist`, which `stage.sh` puts in the tree's `build/`. After
+`tools/overlay/build.sh`, from `out/tree` (PowerShell):
+
+```
+docker run --rm -v "${PWD}:/work" -w /work -e ENTITLEMENTS=build/springboard-ent.plist -e ANDROID_NDK=/opt/android-sdk/ndk/29.0.14206865 ipa-apk-builder sh scripts/build-board.sh
+```
 
 | Point | SpringBoard | ipa-board |
 |---|---|---|

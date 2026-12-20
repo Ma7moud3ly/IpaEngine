@@ -1,0 +1,29 @@
+# Upstream files that overlay/ replaces, each with the upstream blob it was made from.
+# tools/overlay/sync.sh merges upstream changes into them and rewrites this file.
+base	4dd8a9ade0fcb81839612122e55c1730877cf5cc
+CMakeLists.txt	8ea89544bc7c234f3ebf4de1b01c5d04cb0d0bd3
+app/src/dev/idroid/panel/Device.java	1399b1b136e64507831bad8111f8a3a0b5833f2b
+app/src/dev/idroid/panel/GuestFiles.java	4b0c3647b12bfe55da48d4619c996a16fddf68f1
+app/src/dev/idroid/panel/Kernel.java	1028c254adb4e4187627620caa47da9944102291
+app/src/dev/idroid/panel/MainActivity.java	f5fa38f7a3c03988eeb3e50022074310a28ffbd1
+app/src/dev/idroid/panel/PhoneDisplay.java	83b2c693254fc0027a998fc3df4db11fa521b330
+app/src/dev/idroid/panel/Setup.java	fff76aecde9d6251cd87afbc4409d06abb2fa2f6
+kernel/bsd.cpp	e95212404542062caf462ab7068b8978336676bd
+kernel/bsd_fs.cpp	32138bc1c0a3ed4350a8d0be8d656e43500f2248
+kernel/bsd_sysctl.cpp	011d54f47d9ebc4962c46f85abf47dfec5ea5e74
+kernel/codesign.cpp	7db953d3e6d4d3006a18b8229a1ec6f09565d600
+kernel/identity.cpp	d060cb2221acaa26562ee2ff6106e6e6363371fa
+kernel/iokit.cpp	38521b84015fc0d47d4852c0f3cebd7944f69f31
+kernel/ipc.cpp	360753318f439bcb028f810b117914bbfdbdd0ea
+kernel/loader.cpp	c88b447cf34b62afec87fa4d3027a3d2b74c9263
+kernel/log.h	1fd8ac82085f24605f7f123345ec5f4221c40aa9
+kernel/main.cpp	702ec225b438a43368bd63b48a7c605061f0d134
+kernel/memobj.cpp	5c8dbefb5f27df42998e552be031c125cc5d5d02
+kernel/proc.cpp	0656adf74458c2973d95786d6f1e19638c663de3
+kernel/signals.cpp	24799c4608a4710874e77e616961ab730c4ebbef
+kernel/trap.cpp	2a10158bbd9341b5e23a76aeab16119cfd028184
+kernel/vm.cpp	2fb834478893c64001cba3e7511be59bcc656578
+scripts/build-apk.sh	4f07637ddcf0cad4e9363ba95ca775c5444eed17
+tools/fwprep/cache.go	75cb4f757fc499cb2218dd06885b597f1842e27f
+tools/fwprep/launchd.go	e89b733402ed6a0d8cc4c444502e165f0e83afc4
+tools/fwprep/main.go	1ab6844f7e03ada07fdd5a449563080e5377c09e

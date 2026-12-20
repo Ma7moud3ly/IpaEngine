@@ -1,0 +1,679 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+// The lazy store (docs/lazy-store.md in IPA Runtime). The root's files have holes, parts not
+// fetched yet; ikernel asks for them on store.sock ("need OFFSET LENGTH HOSTPATH\n") when iOS
+// first touches them. The store fetches every hole in that range from its source, rewrites a
+// piece of the dyld cache's code for this processor (as cache -cpu-only did the rest), writes it
+// into the file and answers "ok\n" (or "err ERRNO\n"). Each fetch is logged.
+//
+// The source for now: slim serve on the PC (HTTP range requests for the full root's files),
+// through adb reverse.
+//
+// With a prefetch profile (store.prefetch beside the root: "NAME\tOFFSET\tLENGTH" lines, as
+// slim profile writes them) the store also fetches those ranges ahead of iOS, in order, a few at
+// a time; while ikernel's requests are being fetched, one of them goes on. Once all of it is
+// there, the profile becomes store.prefetch.done.
+
+const (
+	seekData = 3
+	seekHole = 4
+)
+
+func storeCmd(args []string) error {
+	fl := flag.NewFlagSet("store", flag.ExitOnError)
+	root := fl.String("root", "", "the root (the app's files/root)")
+	sock := fl.String("sock", "", "the socket (default: store.sock beside the root)")
+	source := fl.String("source", "http://127.0.0.1:47124", "where the pieces come from: slim serve's address")
+	logPath := fl.String("log", "", "the fetch log (default: store-fetch.log beside the root)")
+	prefetch := fl.String("prefetch", "", "the prefetch profile (default: store.prefetch beside the root)")
+	if err := fl.Parse(args); err != nil {
+		return err
+	}
+	if *root == "" {
+		return errors.New("store: -root is required")
+	}
+	r, err := filepath.Abs(*root)
+	if err != nil {
+		return err
+	}
+	if *sock == "" {
+		*sock = filepath.Join(filepath.Dir(r), "store.sock")
+	}
+	if *logPath == "" {
+		*logPath = filepath.Join(filepath.Dir(r), "store-fetch.log")
+	}
+	if *prefetch == "" {
+		*prefetch = filepath.Join(filepath.Dir(r), "store.prefetch")
+	}
+	lf, err := os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lf.Close()
+	s := &store{
+		roots:  rootNames(r),
+		source: strings.TrimRight(*source, "/"),
+		opts:   HostOptions(),
+		client: &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 16}, Timeout: 5 * time.Minute},
+		log:    lf,
+		files:  map[string]*fileClaims{},
+		words:  map[string][]byte{},
+	}
+	os.Remove(*sock)
+	ln, err := net.Listen("unix", *sock)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	fmt.Printf("store: %s from %s (ldar %v, nopauth %v, nolse2 %v, softpacga %v)\n", *sock, s.source,
+		s.opts.Ldar, s.opts.NoPauth, s.opts.NoLse2, s.opts.SoftPacga)
+	if _, err := os.Stat(*prefetch); err == nil {
+		go s.prefetch(*prefetch)
+	}
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return err
+		}
+		go s.serve(c)
+	}
+}
+
+type store struct {
+	roots  []string // the root's path, and its other name (/data/data and /data/user/0)
+	source string
+	opts   Options
+	client *http.Client
+	logMu  sync.Mutex
+	log    *os.File
+
+	filesMu sync.Mutex
+	files   map[string]*fileClaims // the ranges being fetched, by file
+
+	needing atomic.Int32 // ikernel's requests being fetched
+
+	cacheOnce sync.Once
+	cache     *cacheLayout
+	cacheErr  error
+
+	wordsMu sync.Mutex
+	words   map[string][]byte // the source's 16 KiB pages read for the rewrite, by "name@page"
+}
+
+// rootNames are the root's path and, on Android, its other name: an app's folder is both
+// /data/data/PKG and /data/user/0/PKG.
+func rootNames(r string) []string {
+	names := []string{r}
+	if real, err := filepath.EvalSymlinks(r); err == nil && real != r {
+		names = append(names, real)
+	}
+	for _, pair := range [][2]string{{"/data/data/", "/data/user/0/"}, {"/data/user/0/", "/data/data/"}} {
+		if strings.HasPrefix(r, pair[0]) {
+			names = append(names, pair[1]+strings.TrimPrefix(r, pair[0]))
+		}
+	}
+	return names
+}
+
+// name is the archive's name of the root's file p ("root/..."), and whether p is in the root.
+func (s *store) name(p string) (string, bool) {
+	for _, r := range s.roots {
+		if strings.HasPrefix(p, r+"/") {
+			return "root" + strings.TrimPrefix(p, r), true
+		}
+	}
+	return "", false
+}
+
+func (s *store) serve(c net.Conn) {
+	defer c.Close()
+	line, err := bufio.NewReader(c).ReadString('\n')
+	if err != nil {
+		return // a probe: ikernel looks for the store at boot
+	}
+	f := strings.SplitN(strings.TrimSuffix(line, "\n"), " ", 4)
+	if len(f) != 4 || f[0] != "need" {
+		fmt.Fprintf(c, "err %d\n", syscall.EINVAL)
+		return
+	}
+	off, err1 := strconv.ParseInt(f[1], 10, 64)
+	n, err2 := strconv.ParseInt(f[2], 10, 64)
+	p := filepath.Clean(f[3])
+	if _, ok := s.name(p); err1 != nil || err2 != nil || off < 0 || n <= 0 || !ok {
+		fmt.Fprintf(c, "err %d\n", syscall.EINVAL)
+		return
+	}
+	if err := s.need(p, off, n); err != nil {
+		fmt.Fprintf(os.Stderr, "store: %s @%d+%d: %v\n", p, off, n, err)
+		e := syscall.EIO
+		errors.As(err, &e)
+		fmt.Fprintf(c, "err %d\n", int(e))
+		return
+	}
+	io.WriteString(c, "ok\n")
+}
+
+// A file's ranges being fetched: each hole is claimed before it is fetched, and a fetch of a
+// range that overlaps a claim waits for it to be written.
+type fileClaims struct {
+	mu     sync.Mutex
+	claims []*claim
+}
+
+type claim struct {
+	lo, hi int64
+	done   chan struct{}
+}
+
+// claimHoles waits until no claim overlaps [off, end) of p, then claims its holes there.
+func (s *store) claimHoles(p string, fd int, off, end int64) (*fileClaims, []*claim) {
+	s.filesMu.Lock()
+	fc := s.files[p]
+	if fc == nil {
+		fc = &fileClaims{}
+		s.files[p] = fc
+	}
+	s.filesMu.Unlock()
+	for {
+		fc.mu.Lock()
+		var wait chan struct{}
+		for _, c := range fc.claims {
+			if c.lo < end && off < c.hi {
+				wait = c.done
+				break
+			}
+		}
+		if wait != nil {
+			fc.mu.Unlock()
+			<-wait
+			continue
+		}
+		var out []*claim
+		for _, h := range holes(fd, off, end) {
+			c := &claim{h[0], h[1], make(chan struct{})}
+			out = append(out, c)
+			fc.claims = append(fc.claims, c)
+		}
+		fc.mu.Unlock()
+		return fc, out
+	}
+}
+
+func (fc *fileClaims) release(c *claim) {
+	fc.mu.Lock()
+	for i, o := range fc.claims {
+		if o == c {
+			fc.claims = append(fc.claims[:i], fc.claims[i+1:]...)
+			break
+		}
+	}
+	fc.mu.Unlock()
+	close(c.done)
+}
+
+// need fetches the holes of p in [off, off+n) for ikernel.
+func (s *store) need(p string, off, n int64) error {
+	_, err := s.fill(p, off, n, false)
+	return err
+}
+
+// fill fetches the holes of p in [off, off+n), and gives how much it fetched.
+func (s *store) fill(p string, off, n int64, ahead bool) (int64, error) {
+	f, err := os.OpenFile(p, os.O_RDWR, 0)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	// dyld's prebuilt loaders hold each file's mtime: a fetch keeps the file's times.
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		times := []syscall.Timespec{sys.Atim, sys.Mtim}
+		defer syscall.UtimesNano(p, times)
+	}
+	// To a whole block: a block written in part would be data, the rest of it zeros.
+	end := (off + n + 4095) &^ 4095
+	if end > st.Size() {
+		end = st.Size()
+	}
+	if off >= end {
+		return 0, nil
+	}
+	name, _ := s.name(p)
+	t0 := time.Now()
+	fc, cs := s.claimHoles(p, int(f.Fd()), off, end)
+	if len(cs) > 0 && !ahead {
+		s.needing.Add(1)
+		defer s.needing.Add(-1)
+	}
+	var fetched int64
+	for i, c := range cs {
+		b, err := s.fetch(name, c.lo, c.hi-c.lo)
+		if err == nil && strings.Contains(p, "/com.apple.dyld/dyld_shared_cache_arm64e") {
+			if err = s.rewrite(p, c.lo, b); err != nil {
+				err = fmt.Errorf("rewrite: %w", err)
+			}
+		}
+		if err == nil {
+			_, err = f.WriteAt(b, c.lo)
+		}
+		if err != nil {
+			for _, r := range cs[i:] {
+				fc.release(r)
+			}
+			return fetched, err
+		}
+		fc.release(c)
+		fetched += int64(len(b))
+	}
+	if fetched > 0 {
+		tag := ""
+		if ahead {
+			tag = "\tprefetch"
+		}
+		s.logMu.Lock()
+		fmt.Fprintf(s.log, "%d\t%s\t%d\t%d\t%d\t%d%s\n", time.Now().UnixMilli(), name, off, n, fetched,
+			time.Since(t0).Milliseconds(), tag)
+		s.logMu.Unlock()
+	}
+	return fetched, nil
+}
+
+// prefetch fetches the profile's ranges, in its order, in pieces of at most prefetchPiece,
+// prefetchWorkers at a time; while ikernel's requests are being fetched, only the first worker
+// goes on. A file the root lacks is passed over; after prefetchErrors failed fetches it stops.
+func (s *store) prefetch(profile string) {
+	const (
+		prefetchPiece   = 1 << 20
+		prefetchWorkers = 4
+		prefetchErrors  = 8
+	)
+	b, err := os.ReadFile(profile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "store: prefetch: %v\n", err)
+		return
+	}
+	type piece struct {
+		p      string
+		off, n int64
+	}
+	var pieces []piece
+	for _, line := range strings.Split(string(b), "\n") {
+		c := strings.Split(line, "\t")
+		if len(c) != 3 || !strings.HasPrefix(c[0], "root/") {
+			continue
+		}
+		off, err1 := strconv.ParseInt(c[1], 10, 64)
+		n, err2 := strconv.ParseInt(c[2], 10, 64)
+		rel := filepath.Clean(strings.TrimPrefix(c[0], "root"))
+		if err1 != nil || err2 != nil || off < 0 || n <= 0 || strings.Contains(rel, "..") {
+			continue
+		}
+		p := s.roots[0] + rel
+		for at := off; at < off+n; at += prefetchPiece {
+			pieces = append(pieces, piece{p, at, min(prefetchPiece, off+n-at)})
+		}
+	}
+	t0 := time.Now()
+	var next, failed atomic.Int64
+	var fetched atomic.Int64
+	var wg sync.WaitGroup
+	for w := 0; w < prefetchWorkers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for failed.Load() < prefetchErrors {
+				for w > 0 && s.needing.Load() > 0 {
+					time.Sleep(5 * time.Millisecond)
+				}
+				i := next.Add(1) - 1
+				if i >= int64(len(pieces)) {
+					return
+				}
+				pc := pieces[i]
+				n, err := s.fill(pc.p, pc.off, pc.n, true)
+				fetched.Add(n)
+				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					fmt.Fprintf(os.Stderr, "store: prefetch: %s @%d+%d: %v\n", pc.p, pc.off, pc.n, err)
+					failed.Add(1)
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	fmt.Printf("store: prefetch: %d pieces, %.1f MB fetched in %.0f s, %d failed\n", len(pieces),
+		float64(fetched.Load())/(1<<20), time.Since(t0).Seconds(), failed.Load())
+	if failed.Load() == 0 {
+		os.Rename(profile, profile+".done")
+	}
+}
+
+// holes are the file's [start, end) ranges without data inside [off, end).
+func holes(fd int, off, end int64) [][2]int64 {
+	var out [][2]int64
+	for pos := off; pos < end; {
+		h, err := syscall.Seek(fd, pos, seekHole)
+		if err != nil || h >= end {
+			break
+		}
+		d, err := syscall.Seek(fd, h, seekData)
+		if err != nil || d > end {
+			d = end // ENXIO: no data after h
+		}
+		out = append(out, [2]int64{h, d})
+		if d <= pos {
+			break
+		}
+		pos = d
+	}
+	return out
+}
+
+// fetch reads [off, off+n) of the archive's file name from the source.
+func (s *store) fetch(name string, off, n int64) ([]byte, error) {
+	var segs []string
+	for _, p := range strings.Split(name, "/") {
+		segs = append(segs, url.PathEscape(p))
+	}
+	req, err := http.NewRequest("GET", s.source+"/"+strings.Join(segs, "/"), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", off, off+n-1))
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusPartialContent:
+	case http.StatusNotFound:
+		return nil, syscall.ENOENT
+	default:
+		return nil, fmt.Errorf("%s: %s", name, resp.Status)
+	}
+	b := make([]byte, n)
+	if _, err := io.ReadFull(resp.Body, b); err != nil {
+		return nil, fmt.Errorf("%s @%d+%d: %w", name, off, n, err)
+	}
+	return b, nil
+}
+
+// word reads a word of the archive's file name at off, for the rewrite (a page at a time, kept).
+func (s *store) word(name string, off uint64) (uint32, error) {
+	const page = 16 << 10
+	key := name + "@" + strconv.FormatUint(off/page, 10)
+	s.wordsMu.Lock()
+	b := s.words[key]
+	s.wordsMu.Unlock()
+	if b == nil {
+		var err error
+		if b, err = s.fetch(name, int64(off/page*page), page); err != nil {
+			return 0, err
+		}
+		s.wordsMu.Lock()
+		s.words[key] = b
+		s.wordsMu.Unlock()
+	}
+	return le.Uint32(b[off%page:]), nil
+}
+
+// The dyld cache as far as the rewrite needs it: every file's mappings and every image.
+type cacheLayout struct {
+	maps   []cacheMap // all files', by address
+	images []*cacheImage
+}
+
+type cacheMap struct {
+	mapping
+	file string // the archive's name of the file
+}
+
+type cacheImage struct {
+	addr  uint64
+	path  string
+	once  sync.Once
+	sects [][2]uint64 // instruction sections: addresses [lo, hi)
+	err   error
+}
+
+func (s *store) layout(p string) (*cacheLayout, error) {
+	s.cacheOnce.Do(func() { s.cache, s.cacheErr = s.readLayout(filepath.Dir(p)) })
+	return s.cache, s.cacheErr
+}
+
+// readLayout reads the cache's headers and image list from the phone's files, which always
+// have them (the boot set).
+func (s *store) readLayout(dir string) (*cacheLayout, error) {
+	all, err := filepath.Glob(filepath.Join(dir, "dyld_shared_cache_arm64e*"))
+	if err != nil {
+		return nil, err
+	}
+	l := &cacheLayout{}
+	for _, p := range all {
+		if !cacheFileName.MatchString(filepath.Base(p)) {
+			continue
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return nil, err
+		}
+		hdr := make([]byte, 0x200)
+		if _, err := f.ReadAt(hdr, 0); err != nil || string(hdr[:7]) != "dyld_v1" {
+			f.Close()
+			continue
+		}
+		moff, mcount := le.Uint32(hdr[0x10:]), le.Uint32(hdr[0x14:])
+		tab := make([]byte, 32*mcount)
+		if _, err := f.ReadAt(tab, int64(moff)); err != nil {
+			f.Close()
+			return nil, err
+		}
+		name, _ := s.name(p)
+		for i := uint32(0); i < mcount; i++ {
+			e := tab[32*i:]
+			l.maps = append(l.maps, cacheMap{mapping{addr: le.Uint64(e), size: le.Uint64(e[8:]),
+				foff: le.Uint64(e[16:]), initp: le.Uint32(e[28:])}, name})
+		}
+		if filepath.Base(p) == "dyld_shared_cache_arm64e" {
+			ioff, icount := le.Uint32(hdr[0x1C0:]), le.Uint32(hdr[0x1C4:])
+			list := make([]byte, 32*icount)
+			if _, err := f.ReadAt(list, int64(ioff)); err != nil {
+				f.Close()
+				return nil, err
+			}
+			for i := uint32(0); i < icount; i++ {
+				e := list[32*i:]
+				name := make([]byte, 1024)
+				n, _ := f.ReadAt(name, int64(le.Uint32(e[24:])))
+				if z := strings.IndexByte(string(name[:n]), 0); z >= 0 {
+					n = z
+				}
+				l.images = append(l.images, &cacheImage{addr: le.Uint64(e), path: string(name[:n])})
+			}
+		}
+		f.Close()
+	}
+	sort.Slice(l.maps, func(i, j int) bool { return l.maps[i].addr < l.maps[j].addr })
+	sort.Slice(l.images, func(i, j int) bool { return l.images[i].addr < l.images[j].addr })
+	if len(l.images) == 0 {
+		return nil, errors.New("no image list in the cache's main file")
+	}
+	return l, nil
+}
+
+// sections reads an image's instruction sections from its load commands (from the source:
+// the phone may not have them yet).
+func (s *store) sections(l *cacheLayout, im *cacheImage) ([][2]uint64, error) {
+	im.once.Do(func() {
+		m := l.mappingAt(im.addr)
+		if m == nil {
+			im.err = fmt.Errorf("image %s at %#x is in no mapping", im.path, im.addr)
+			return
+		}
+		at := func(a uint64) uint64 { return m.foff + a - m.addr }
+		read := func(a uint64, n int) ([]byte, error) { return s.fetch(m.file, int64(at(a)), int64(n)) }
+		h, err := read(im.addr, 32)
+		if err != nil {
+			im.err = err
+			return
+		}
+		if le.Uint32(h) != machMagic64 {
+			im.err = fmt.Errorf("image %s at %#x has no Mach-O header", im.path, im.addr)
+			return
+		}
+		ncmds, size := le.Uint32(h[16:]), le.Uint32(h[20:])
+		cmds, err := read(im.addr+32, int(size))
+		if err != nil {
+			im.err = err
+			return
+		}
+		for i, lc := uint32(0), uint32(0); i < ncmds && lc+8 <= size; i++ {
+			cmd, csize := le.Uint32(cmds[lc:]), le.Uint32(cmds[lc+4:])
+			if csize < 8 || lc+csize > size {
+				break
+			}
+			if cmd == lcSegment64 && csize >= 72 {
+				nsects := le.Uint32(cmds[lc+64:])
+				for k, sp := uint32(0), lc+72; k < nsects && sp+80 <= lc+csize; k, sp = k+1, sp+80 {
+					addr, ssize, flags := le.Uint64(cmds[sp+32:]), le.Uint64(cmds[sp+40:]), le.Uint32(cmds[sp+64:])
+					if flags&(sectInstrPure|sectInstrSome) != 0 {
+						im.sects = append(im.sects, [2]uint64{addr, addr + ssize})
+					}
+				}
+			}
+			lc += csize
+		}
+	})
+	return im.sects, im.err
+}
+
+func (l *cacheLayout) mappingAt(addr uint64) *cacheMap {
+	i := sort.Search(len(l.maps), func(i int) bool { return l.maps[i].addr+l.maps[i].size > addr })
+	if i < len(l.maps) && l.maps[i].addr <= addr {
+		return &l.maps[i]
+	}
+	return nil
+}
+
+// rewrite gives a piece of the cache's file p, at file offset off, the processor rewrite of
+// cache -cpu-only (rewriteCode): the instruction sections of the images in an executable
+// mapping, the stubs of an executable mapping with no image. It does not slide the cache or
+// make the code patches (cache's full preparation): the source has them.
+func (s *store) rewrite(p string, off int64, b []byte) error {
+	l, err := s.layout(p)
+	if err != nil {
+		return err
+	}
+	name, _ := s.name(p)
+	lo, hi := uint64(off), uint64(off)+uint64(len(b))
+	for i := range l.maps {
+		m := &l.maps[i]
+		if m.file != name || m.initp&4 == 0 || m.foff >= hi || m.foff+m.size <= lo {
+			continue
+		}
+		// Words by file offset: the piece's own, or the source's beyond it.
+		word := func(at uint64) uint32 {
+			if at >= lo && at+4 <= hi {
+				return le.Uint32(b[at-lo:])
+			}
+			w, err := s.word(name, at)
+			if err != nil {
+				return 0
+			}
+			return w
+		}
+		put := func(at uint64, w uint32) {
+			if at >= lo && at+4 <= hi {
+				le.PutUint32(b[at-lo:], w)
+			}
+		}
+		toAddr := func(fo uint64) uint64 { return m.addr + fo - m.foff }
+		alo, ahi := toAddr(max(lo, m.foff)), toAddr(min(hi, m.foff+m.size))
+		// The images whose code can lie in [alo, ahi): from the last one at or before alo.
+		first := sort.Search(len(l.images), func(k int) bool { return l.images[k].addr > alo }) - 1
+		if first < 0 {
+			first = 0
+		}
+		inMap := false
+		for k := range l.images {
+			if a := l.images[k].addr; a >= m.addr && a < m.addr+m.size {
+				inMap = true
+				break
+			}
+		}
+		if !inMap {
+			if s.opts.NoPauth {
+				// A stub's two words may begin before the piece.
+				start := m.foff
+				if lo >= m.foff+4 {
+					start = lo - 4
+				}
+				for at := start; at+8 <= m.foff+m.size && at+4 < hi; at += 4 {
+					if word(at) == stubLoad && word(at+4) == stubBranch {
+						put(at+4, plainPauth(stubBranch))
+					}
+				}
+			}
+			continue
+		}
+		for k := first; k < len(l.images) && l.images[k].addr < ahi; k++ {
+			im := l.images[k]
+			if im.addr < m.addr || im.addr >= m.addr+m.size || codeKeep[im.path] {
+				continue
+			}
+			sects, err := s.sections(l, im)
+			if err != nil {
+				return err
+			}
+			for _, sc := range sects {
+				if sc[0] < m.addr || sc[1] > m.addr+m.size {
+					continue
+				}
+				from, to := m.foff+sc[0]-m.addr, m.foff+sc[1]-m.addr // the section, in the file
+				for at := max(from, lo); at+4 <= min(to, hi); at += 4 {
+					w := word(at)
+					r := plainPauth(w)
+					if r == 0 && s.opts.NoPauth && w&xpacdMask == xpaci {
+						r = insnNop
+					}
+					if r == 0 && s.opts.Ldar {
+						r = plainLdapr(w)
+					}
+					if r == 0 && s.opts.NoLse2 {
+						r = emptySlotCheckAt(word, at, from, to)
+					}
+					if r == 0 && s.opts.SoftPacga {
+						r = softPacga(w)
+					}
+					if r != 0 {
+						put(at, r)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}

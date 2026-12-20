@@ -1,0 +1,3 @@
+[submodule "upstream/idroid"]
+	path = upstream/idroid
+	url = https://github.com/tiann/idroid
