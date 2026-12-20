@@ -89,6 +89,10 @@ The root holds 14.2 MB of data; the tar is 535 MB, nearly all of it the headers 
 
 The store's log from a run of an app is a profile: the pieces it needed. One profile per kind of app (Swift/UIKit, SwiftUI, Flutter, React Native, KMP). After install, the store fetches the profile's pieces in the background, many at a time, so a first launch rarely waits.
 
+Record mode records what iOS used, not what was fetched. With an empty file `files/store.record`, ikernel covers every page of the root's files and the dyld cache, whether it is there or not. It logs the first use of each 16 KB page, by any process, to `files/store-use.log`; `files/store-use.table` keeps each page logged once. The log has the fetch log's columns, so `slim profile -o app.profile store-use.log` turns it into a profile. Prefetch can stay on while recording: pieces fetched ahead and never used stay out of the log.
+
+`recipes/app.profile` is recorded this way on the Poco, from boots in app mode and CountriesSwiftUI's first launch: 19,355 runs in 6,628 files, 1.11 GB (the dyld cache 673 MB), where `boot.profile` has 2.17 GB (the cache 1.45 GB).
+
 ## Compression
 
 Pieces stay as written: plain, in the file. Compression on the phone (pieces kept compressed and unpacked into memory on fault) is a later step on top of this one; the fault path is the same, only the store's source becomes a local compressed file.
