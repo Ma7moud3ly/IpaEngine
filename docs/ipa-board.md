@@ -39,6 +39,11 @@ From ClarityBoard's imports (it is a system app that is not SpringBoard), in Fro
 once instead of waiting. ipa-launch is no longer needed: ipa-board launches the app itself and
 again when it ends.
 
+In app mode the Android app keeps Android's status and navigation bars, and iOS's screen is the
+space between them: `Device.phoneDisplay` takes the bars and the camera cutout off the long side
+(down to 16:9, which ikernel's `--phone-display` accepts), so the app is not drawn under them.
+On the Poco that is 1170x2454@3.
+
 ## How it is built
 
 As ipa-launch (`guest/applaunch`): C without the iOS SDK, linking libSystem, reaching
