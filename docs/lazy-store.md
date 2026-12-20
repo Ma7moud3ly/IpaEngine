@@ -81,9 +81,10 @@ What is unpacked at install, before any fetch, and must never be fetched:
 ```
 python tools/slim/boot_set.py "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" --loader idroid/kernel/loader.cpp --files tools/slim/recipes/app2-install.json -o tools/slim/recipes/boot.json
 tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages tools/slim/recipes/boot.json -block 64K -small 0 -o D:/ipa-runtime/ios-boot.tar
+tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages tools/slim/recipes/boot.json -block 64K -small 0 -langs en -o D:/ipa-runtime/ios-boot-en.tar
 ```
 
-The root holds 14.2 MB of data; the tar is 535 MB, nearly all of it the headers of 245,299 folders and 256,404 files.
+The root holds 14.2 MB of data; the tar is 535 MB, nearly all of it the headers of 245,299 folders and 256,404 files. `ios-boot-en.tar` (`-langs en`, other languages' `.lproj` folders left out) is 410 MB, with 52,939 folders and 239,056 files. On f2fs each folder takes at least 4 KB.
 
 ## Prefetch profiles
 
@@ -136,7 +137,7 @@ STORE=http://127.0.0.1:47124 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-bo
 
 - A new install is idle, and Android gives an idle app no network, adb reverse included: `install-slim.sh` runs `am set-inactive PKG false`.
 - dyld's prebuilt loaders hold each file's mtime: the store keeps a file's times when it writes into it.
-- `slim pack -langs en` leaves out other languages' `.lproj` folders (209,708 entries; on the Poco the root is 2.88 GiB instead of 3.77). With it the first start stalls at the Apple logo after `budd`; a second start boots. The cause is not found yet.
+- `slim pack -langs en` leaves out other languages' `.lproj` folders (209,708 entries). A fresh install of `ios-boot-en.tar` with `recipes/app.profile` on the Poco, in app mode with ipa-board, the Data volume kept: root 1.83 GB (System 0.47 GB instead of 1.08), the app's files 2.06 GB instead of 2.69, and CountriesSwiftUI opens. The stall at the Apple logo after `budd`, seen once with SpringBoard, did not happen.
 - Every ikernel path that opens a file the guest names fetches it first (`lazy::complete`): open, exec, code signatures (`codesign.cpp`), open by ID, file copies.
 
 - A part used for the first time needs the network (step 5 on).
