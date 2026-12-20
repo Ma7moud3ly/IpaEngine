@@ -28,7 +28,7 @@ A real run of zeros that is a hole is fetched once and written as zeros.
 
 On when `store.sock` (beside the root) answers at boot; otherwise nothing changes.
 
-- **Dyld cache.** `map_cache_file` (`kernel/loader.cpp`) maps each file's data runs as now and its holes `PROT_NONE`, at 64 KB pieces. The layout is found once and inherited across fork like the rest of the cache layout.
+- **Dyld cache.** `map_cache_file` (`kernel/loader.cpp`) maps each file's data runs as now and its holes `PROT_NONE`; a fault fetches its 16 KB page, the unit profiles record. The layout is found once and inherited across fork like the rest of the cache layout.
 - **Fault.** A new step in the SIGSEGV chain (`kernel/signals.cpp`, next to `memobj::on_remote_fault`): an address in a `PROT_NONE` cache piece sends `need` to the store over `files/store.sock` and blocks on the reply. It then maps the piece from the file (`MAP_PRIVATE | MAP_FIXED`, the mapping's own protection) and returns, so the instruction runs again. A process whose piece another process already fetched finds data there and only maps it.
 - **Other files.** A file of up to 1 MiB with a hole is fetched whole when it is opened (`lazy::opened` in `do_open` and open by ID). A larger one comes in pieces:
   - `read`, `readv`, `pread`, `preadv` fetch the 256 KB pieces they cover first (`lazy::before_read`). A file with all its blocks costs one `fstat`.
@@ -52,7 +52,7 @@ One request a connection on `store.sock`:
 need OFFSET LENGTH HOSTPATH\n
 ```
 
-Decimal numbers; `HOSTPATH` is the file's path on the phone. The store answers `ok\n` once the file has data in that range, or `err ERRNO\n`. A piece is 64 KB of the file, cut to its mapping; a whole file is `need 0 SIZE PATH`.
+Decimal numbers; `HOSTPATH` is the file's path on the phone. The store answers `ok\n` once the file has data in that range, or `err ERRNO\n`. A piece is 64 KB of the file (16 KB in the dyld cache), cut to its mapping; a whole file is `need 0 SIZE PATH`.
 
 ### Store (`fwprep store`, `tools/fwprep/store.go`)
 
@@ -91,7 +91,7 @@ The store's log from a run of an app is a profile: the pieces it needed. One pro
 
 Record mode records what iOS used, not what was fetched. With an empty file `files/store.record`, ikernel covers every page of the root's files and the dyld cache, whether it is there or not. It logs the first use of each 16 KB page, by any process, to `files/store-use.log`; `files/store-use.table` keeps each page logged once. The log has the fetch log's columns, so `slim profile -o app.profile store-use.log` turns it into a profile. Prefetch can stay on while recording: pieces fetched ahead and never used stay out of the log.
 
-`recipes/app.profile` is recorded this way on the Poco, from boots in app mode and CountriesSwiftUI's first launch: 19,355 runs in 6,628 files, 1.11 GB (the dyld cache 673 MB), where `boot.profile` has 2.17 GB (the cache 1.45 GB).
+`recipes/app.profile` is recorded this way on the Poco, from boots in app mode and CountriesSwiftUI's first launch: 19,355 runs in 6,628 files, 1.11 GB (the dyld cache 673 MB), where `boot.profile` has 2.17 GB (the cache 1.45 GB). A fresh install with it on the Poco, the Data volume kept: root 2.51 GB (the cache 0.70 GB), the app's files 2.69 GB.
 
 ## Compression
 
@@ -140,6 +140,7 @@ STORE=http://127.0.0.1:47124 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-bo
 - Every ikernel path that opens a file the guest names fetches it first (`lazy::complete`): open, exec, code signatures (`codesign.cpp`), open by ID, file copies.
 
 - A part used for the first time needs the network (step 5 on).
-- A fault waits for one fetch: about a round trip plus 64 KB. Prefetch hides most of them.
+- A fault waits for one fetch: about a round trip plus the piece. Prefetch hides most of them.
+- A fault on a page another thread has just fetched is tried again once.
 - About 1,400 present runs in the cache at 64 KB pieces for app mode: about 2,800 mappings per process, far below Linux's 65,530.
 - The Poco's kernel (4.14) needs nothing new: `PROT_NONE` and SIGSEGV only, no userfaultfd.
