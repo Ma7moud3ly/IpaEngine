@@ -84,6 +84,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `siri.go` | Removes Siri's speech models |
 | `ranges.go`, `aea/ranges.go` | `fwprep ranges`: where files are inside Apple's IPSW |
 | `netindex.go` | `fwprep index`: every file's place in the IPSW, and reading a file through it |
+| `ipswsource.go`, `ipswfile.go` | The lazy store's Apple source: reads parts from the IPSW, prepares dyld cache pages, keeps downloaded segments; `fwprep plan` |
 | `with-apfs.sh`, `go-apfs-locate.patch` | Our addition to the APFS reader, for the index |
 | `main.go` (override) | The commands |
 

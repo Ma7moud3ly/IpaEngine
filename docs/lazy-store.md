@@ -83,27 +83,31 @@ A host process the app starts before iOS boots (`LazyStore.java`, called first i
 ### Sources
 
 1. **The PC (development).** `slim serve` answers HTTP range requests (`GET /root/PATH`) for the full root's files from `ios-27.2.1-iPhone14,7-system.tar` and its index (`.index.json`, written by `tools/slim/index.py`). The phone reaches it through `adb reverse tcp:47124 tcp:47124`.
-2. **Apple.** Byte-range requests to the IPSW on Apple's servers, decrypted (AEA) and read through the disk image and APFS, as `fwprep ranges` already maps them (`tools/fwprep/ranges.go`, `localipsw.go`, `udif.go`, `aea/`). The store then needs all of the cache's preparation for a piece, not only the processor rewrite: the slide (`applySlideV5`), `rewriteTpidrro` and the code patches.
+2. **Apple.** Byte-range requests to the IPSW on Apple's servers, decrypted (AEA) and read through the disk image and APFS, as `fwprep ranges` already maps them (`tools/fwprep/ranges.go`, `localipsw.go`, `udif.go`, `aea/`). A piece of the dyld cache is then prepared as it arrives: the slide, `rewriteTpidrro` and the processor rewrite.
 
 ### Fetching from Apple
 
-Being built: the mirror and the index are done, the store does not read from Apple yet.
+Being built: the store can read from the IPSW (`ipswsource.go`, `ipswfile.go`), tested on a computer only. The app does not use it yet.
 
 The images in the IPSW are encrypted in segments of 1 MiB, compressed one by one. A segment is the least that can be downloaded: a piece of 64 KB costs its whole segment, about 0.4 MB in the dyld cache's image and 0.8 to 0.9 MB in the system's, on average.
 
 - **Index.** `fwprep index` reads the images' file systems once, on a computer, and writes where each file's contents are: names, sizes, modes and offsets, no contents. A phone with the index makes the empty root by itself and fetches any piece directly. Without it every phone would download the file-system metadata first.
 - **Segments in order.** The prefetch takes the profile by segment, not by file: each segment is downloaded once, and every wanted piece in it is written at the same time.
-- **Segment cache.** Downloaded segments stay on the phone, still compressed, up to a limit, so that a later piece of the same segment costs no download.
-- **Preparation.** A piece of the dyld cache comes as Apple made it: the store applies the slide, `rewriteTpidrro`, the processor rewrite and the code patches to it.
+- **Segment cache.** Downloaded segments stay on the phone in `ios.ipsw`, a file with holes, still compressed, up to `-keep` MB (256); the ones not used for the longest time go first. The images' own tables (1.1 MB, about 90 requests) always stay, so a later start needs no network. A segment that was damaged is downloaded again.
+- **Preparation.** A piece of the dyld cache comes as Apple made it: the store slides its 16 KB pages, then applies `rewriteTpidrro` and the processor rewrite. `fwprep job` makes the code patches, as with the PC source.
 - **Metered networks.** The first start asks before it downloads on one.
 
 | Download | Size |
 |---|---|
 | Everything, as iDroid does | 10.8 GB |
 | Making the index, once, on a computer | 0.24 GB (measured) |
-| First start of an app on a phone, with `app.profile` | 1.8 to 1.9 GB (from the segments' real sizes) |
+| First start of an app on a phone, with `app.profile` | 1.78 GB (from the segments' real sizes) |
 
-`app.profile` wants 1.16 GB. It lies in about 2,600 segments of the dyld cache's image (1.0 GB) and 1,000 of the system's (0.8 GB).
+`app.profile` wants 1.15 GB. It lies in 2,541 segments of the dyld cache's image (0.97 GB) and 948 of the system's (0.77 GB). The processor rewrite reads the headers of the libraries it changes, which adds 98 segments (0.04 GB).
+
+The store takes the IPSW with `-source ipsw` (Apple's server) or `-source "ipsw URL"` (the mirror). Beside the root it needs the index, as `ios.index.gz`.
+
+`fwprep plan -index INDEX -cache FILE PROFILE...` says how much a profile downloads.
 
 The index of iOS 27.2.1 has 259,842 folders, 2,749 links and 262,414 file names, in 4.6 MB. 174,131 of its files, those whose contents came with the metadata, were read through it and are the same as in the archive from a phone. They are mostly small ones, stored in their attribute (type 9) or not compressed; type 4 was compared on 272 files, and type 14 only on made-up ones.
 
@@ -165,7 +169,7 @@ The GPU library must have the Adreno 618 patch: iDroid's has it since v0.11.0. W
    1. `slim mirror`, with a download limit (done).
    2. `fwprep index` and reading files through it (done).
    3. The index of iOS 27.2.1, made through the mirror; its files compared with the local archive (done).
-   4. The store reads from the IPSW: segments, their cache, and the preparation of the dyld cache by pieces.
+   4. The store reads from the IPSW: segments, their cache, and the preparation of the dyld cache by pieces (written). 163,623 pieces of ordinary files, 82 MB, are the same as in the archive, and so are 9.3 MB of the dyld cache from six of its files, after the processor rewrite for the Poco.
    5. The app makes the root from the index, and asks before the first download.
    6. Test on the Galaxy S23 Ultra through the mirror, then straight from Apple.
 6. Profiles and background prefetch (done). `slim profile -o boot.profile FETCH.log...` joins a fetch log's ranges by file, in the order iOS first used them; `recipes/boot.profile` is from the boot and TestIosBuid's first launch (14,940 runs, 2.17 GB). At start the store fetches the profile in 1 MiB pieces, four at a time, while iOS boots; while ikernel's own requests are being fetched, one piece at a time goes on. A range being fetched is claimed, and a fetch overlapping it waits for it. When all of it is there the profile becomes `store.prefetch.done`. Prefetched lines in the fetch log have a seventh column, `prefetch`, which `slim profile` leaves out. On the Poco, the first boot reached the Home Screen in about 4 minutes, from about 8: the prefetch fetched 1.43 GB in 126 s, iOS waited on the network only in the first 100 s, and the rest is iOS's own first start.

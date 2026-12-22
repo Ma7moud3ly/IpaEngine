@@ -70,6 +70,8 @@ func main() {
 		err = rangesCmd(os.Args[2:])
 	case "index":
 		err = indexCmd(os.Args[2:])
+	case "plan":
+		err = planCmd(os.Args[2:])
 	case "store":
 		err = storeCmd(os.Args[2:])
 	default:
@@ -102,6 +104,7 @@ func usage() {
 
        fwprep ranges [-device MODEL] [-ipsw URL|PATH] [-o FILE] LIST
        fwprep index [-device MODEL] [-ipsw URL|FILE] [-keys DIR] [-langs en,...] -o INDEX
-       fwprep store -root DIR [-sock PATH] [-source URL] [-log FILE]`)
+       fwprep plan -index INDEX -cache FILE [-ipsw URL] [-keys DIR] PROFILE...
+       fwprep store -root DIR [-sock PATH] [-source URL | -source "ipsw [URL]"] [-log FILE]`)
 	os.Exit(2)
 }
