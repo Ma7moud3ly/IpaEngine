@@ -17,6 +17,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -25,12 +26,13 @@ import java.util.Map;
 /**
  * The IPAs installed in iOS, as the home screen shows them: opening one, uninstalling it and
  * pinning it to Android's launcher. App mode (root/private/var/idroid/app-mode) names the app
- * iOS opens at boot, so opening another restarts iOS.
+ * iOS opens. While iOS runs, a byte in the FIFO app-open there has ipa-board end the app that
+ * runs and open the named one.
  */
 final class IpaApps {
     /** App mode's word for "no app": iOS starts only to install (ipa-board opens nothing). */
     static final String NONE = "-";
-    /** The extra of a pinned shortcut's intent: the bundle ID HomeActivity opens. */
+    /** The extra of a pinned shortcut's intent: the bundle ID OpenActivity opens. */
     static final String EXTRA_APP = "ipa";
 
     /** An installed app. */
@@ -114,9 +116,10 @@ final class IpaApps {
     }
 
     private static void setCurrent(Context c, String id) throws IOException {
-        File f = appModeFile(c);
+        File f = appModeFile(c), whole = new File(f.getPath() + ".new");
         f.getParentFile().mkdirs();
-        Files.write(f.toPath(), (id + "\n").getBytes(StandardCharsets.UTF_8));
+        Files.write(whole.toPath(), (id + "\n").getBytes(StandardCharsets.UTF_8));
+        Files.move(whole.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /** Before an import: with no app chosen yet, iOS starts in app mode without one. */
@@ -129,25 +132,70 @@ final class IpaApps {
         }
     }
 
-    /** Opens `app` in iOS: makes it app mode's and, if iOS runs another, restarts iOS first. */
-    static void open(Activity a, App app) {
+    /**
+     * Opens `app` in iOS: makes it app mode's and, if iOS runs another, has iOS switch to it.
+     * An iOS that takes no switch (ipa-board not up yet) is restarted. With `finish`, `a` ends
+     * once the app's screen is started.
+     */
+    static void open(Activity a, App app, boolean finish) {
         Context c = a.getApplicationContext();
         boolean other = !app.id.equals(current(c));
         try {
             setCurrent(c, app.id);
         } catch (IOException e) {
             android.widget.Toast.makeText(a, e.toString(), android.widget.Toast.LENGTH_LONG).show();
+            if (finish) a.finish();
             return;
         }
         new Thread(() -> {
-            boolean restart = other && Kernel.panelAnswers(c);
+            boolean running = other && Kernel.panelAnswers(c);
+            boolean switched = running && switchApp(c);
+            boolean restart = running && !switched;
             if (restart) Kernel.restart(c);  // stops iOS; the panel's next start boots it
             a.runOnUiThread(() -> {
                 if (restart) MainActivity.finishVisible();
-                // The panel already open comes to the front rather than a second one.
-                a.startActivity(new Intent(a, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+                else if (switched) MainActivity.showStartScreen();
+                showPanel(a);
+                if (finish) a.finish();
             });
         }, "open-ipa").start();
+    }
+
+    /**
+     * Opens the app with bundle ID `id` without a wait. Main thread. False, with nothing
+     * changed, if it is not installed or iOS runs another app and takes no switch.
+     */
+    static boolean openNow(Activity a, String id) {
+        Context c = a.getApplicationContext();
+        if (!id.equals(current(c))) {
+            boolean running = Kernel.panelAnswers(c);
+            if (find(c, id) == null || (running && !Installer.listening(openFifo(c)))) return false;
+            try {
+                setCurrent(c, id);
+            } catch (IOException e) {
+                android.util.Log.w("IpaApps", "cannot write app mode", e);
+                return false;
+            }
+            if (running && switchApp(c)) MainActivity.showStartScreen();
+        }
+        showPanel(a);
+        return true;
+    }
+
+    /** Starts the panel; one already open comes to the front rather than a second one. */
+    private static void showPanel(Activity a) {
+        a.startActivity(new Intent(a, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+    }
+
+    private static File openFifo(Context c) {
+        return new File(root(c), "private/var/idroid/app-open");
+    }
+
+    /** Has ipa-board open the app that app mode names now; false if it does not listen. */
+    private static boolean switchApp(Context c) {
+        HomeReady.forget(c);  // written again once the app has its first picture
+        MainActivity.awaitReady();
+        return Installer.signal(openFifo(c), (byte) 'O');
     }
 
     /**
@@ -198,19 +246,17 @@ final class IpaApps {
     }
 
     /**
-     * Asks the launcher to pin a shortcut that opens `app` (HomeActivity with EXTRA_APP). The
+     * Asks the launcher to pin a shortcut that opens `app` (OpenActivity with EXTRA_APP). The
      * icon is the app's, on an adaptive icon's layer: the visible middle 72 of 108 units.
      * False if the launcher cannot pin shortcuts.
      */
     static boolean pin(Context c, App app, Bitmap icon) {
         ShortcutManager sm = c.getSystemService(ShortcutManager.class);
         if (sm == null || !sm.isRequestPinShortcutSupported()) return false;
-        Intent open = new Intent(Intent.ACTION_VIEW).setClass(c, HomeActivity.class)
-                .putExtra(EXTRA_APP, app.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ShortcutInfo info = new ShortcutInfo.Builder(c, shortcutId(app.id))
                 .setShortLabel(app.name)
                 .setIcon(icon == null ? Icon.createWithResource(c, R.mipmap.ic_launcher) : adaptive(icon))
-                .setIntent(open)
+                .setIntent(shortcutIntent(c, app.id))
                 .build();
         try {
             if (sm.getPinnedShortcuts().stream().anyMatch(s -> s.getId().equals(info.getId())))
@@ -219,6 +265,30 @@ final class IpaApps {
         } catch (RuntimeException e) {
             android.util.Log.w("IpaApps", "cannot pin", e);
             return false;
+        }
+    }
+
+    private static Intent shortcutIntent(Context c, String id) {
+        return new Intent(Intent.ACTION_VIEW).setClass(c, OpenActivity.class)
+                .putExtra(EXTRA_APP, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    /** Points the shortcuts pinned by an earlier version, which start HomeActivity, at OpenActivity. */
+    static void updatePins(Context c) {
+        ShortcutManager sm = c.getSystemService(ShortcutManager.class);
+        if (sm == null) return;
+        try {
+            List<ShortcutInfo> old = new ArrayList<>();
+            for (ShortcutInfo s : sm.getPinnedShortcuts()) {
+                Intent i = s.getIntent();
+                String id = i == null ? null : i.getStringExtra(EXTRA_APP);
+                if (id == null || i.getComponent() == null
+                        || !HomeActivity.class.getName().equals(i.getComponent().getClassName())) continue;
+                old.add(new ShortcutInfo.Builder(c, s.getId()).setIntent(shortcutIntent(c, id)).build());
+            }
+            if (!old.isEmpty()) sm.updateShortcuts(old);
+        } catch (RuntimeException e) {
+            android.util.Log.w("IpaApps", "cannot update the shortcuts", e);
         }
     }
 

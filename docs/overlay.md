@@ -132,6 +132,7 @@ them.
 | `app/res/drawable/ic_shortcut_settings.xml` | That shortcut's icon in IpaEngine's colors. |
 | `app/.../IpaPayload.java` | Its plist reader is open to `IpaApps.java`. |
 | `app/.../Installer.java` | Shows `InstallDialog`; records each payload's size and stops a cancelled job. |
+| `app/.../PanelView.java` | In app mode the start screen fades 0.3 s after ipa-board's ready signal when the app's picture came before it. |
 | `app/.../BatteryLink.java`, `CameraLink.java`, `VideoDecoderLink.java` | Read their sockets through `SocketInput.java`, so a connection iOS resets does not abort a debuggable build. |
 | `app/.../BackgroundService.java` | The running notification has a Stop button (`StopRuntime.java`): it ends iOS, the lazy store and the app. |
 
@@ -139,12 +140,15 @@ them.
 
 - `HomeActivity`: the launcher's screen. It lists the IPAs installed in iOS, with their
   names and icons (`IpaApps.java`, `CgbiPng.java` for Xcode's crushed PNGs). A tap writes
-  the app's bundle ID to app mode and opens it; if iOS runs another app, iOS restarts first.
+  the app's bundle ID to app mode and opens it. If iOS runs another app, a byte in the FIFO
+  `/private/var/idroid/app-open` has ipa-board switch to it; if nobody reads the FIFO, iOS
+  restarts.
   Import IPA picks IPA files and installs them (`InstallActivity`). With no app yet, app
   mode holds `-`: ipa-board starts and opens nothing.
   Each app has a menu:
-  - Add to home screen pins a launcher shortcut with the app's icon. It opens
-    `HomeActivity` with the bundle ID, which opens that app and closes.
+  - Add to home screen pins a launcher shortcut with the app's icon. It starts
+    `OpenActivity`, which has no screen of its own and opens the app. An app it cannot open
+    at once (iOS has to restart, or the app is gone) goes to `HomeActivity`.
   - Uninstall stops iOS if it runs, deletes the app's bundle and data containers, and
     writes `ls-rebuild` for ipa-board (docs/ipa-board.md). A pinned shortcut is disabled.
 - `InstallDialog`: the dialog of an import, in place of iDroid's installation history. Each

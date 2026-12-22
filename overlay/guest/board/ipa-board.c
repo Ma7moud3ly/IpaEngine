@@ -3,6 +3,8 @@
 // It starts FrontBoard's system shell, creates a scene for the app /private/var/idroid/app-mode
 // names, shows it full screen and brings it to the foreground: FrontBoard launches the app.
 // When the app ends it is launched again, up to kMaxFails short runs in a row.
+// A byte in the FIFO /private/var/idroid/app-open says that app-mode names another app: it ends
+// the app that runs and launches that one.
 // No Home Screen, Lock Screen, wallpaper or widgets. It logs to /private/var/tmp/ipa-board.log.
 // After an uninstall (the Android app writes /private/var/idroid/ls-rebuild) it rebuilds
 // Launch Services' database, which then drops the deleted app.
@@ -31,17 +33,20 @@ extern int vsnprintf(char *buf, size_t n, const char *fmt, __builtin_va_list ap)
 extern int gettimeofday(void *tv, void *tz);
 extern unsigned notify_post(const char *name);
 extern int unlink(const char *path);
+extern int mkfifo(const char *path, unsigned short mode);
 extern int pthread_create(void **thread, const void *attr, void *(*start)(void *), void *arg);
 
 #define RTLD_NOW 0x2
 #define RTLD_DEFAULT ((void *)-2)
 #define O_RDONLY 0
 #define O_WRONLY 1
+#define O_RDWR 2
 #define O_APPEND 0x8
 #define O_CREAT 0x200
 
 static const char kConfig[] = "/private/var/idroid/app-mode";
 static const char kLog[] = "/private/var/tmp/ipa-board.log";
+static const char kOpen[] = "/private/var/idroid/app-open";
 static const char kRebuild[] = "/private/var/idroid/ls-rebuild";
 
 static id (*getClass)(const char *);
@@ -117,6 +122,13 @@ enum { kContentMs = 30000, kContentPollMs = 250, kContentReady = 2 };
 static int g_launches, g_fails, g_relaunching, g_ready;
 static long g_launchedAt, g_contentState;
 
+// Opening another app. All on the main queue. g_app counts the apps opened: what was put off
+// for an earlier one (a relaunch, the wait for its content) is dropped.
+enum { kCloseMs = 3000, kKillReasonUser = 1 };
+static long g_app = 1, g_watched;
+static id g_closing;  // the last app process ended for another app, retained
+static int g_waiting;  // for g_closing to end
+
 static long nowMs(void) {
   struct { long sec; int usec; } tv;
   gettimeofday(&tv, 0);
@@ -130,8 +142,8 @@ static void format(char *out, size_t cap, const char *fmt, ...) {
   __builtin_va_end(ap);
 }
 
-// Runs fn on the main queue `ms` from now.
-static int onMain(long ms, void (*fn)(void *)) {
+// Runs fn(arg) on the main queue `ms` from now.
+static int onMain(long ms, void (*fn)(void *), void *arg) {
   static void (*after)(unsigned long, void *, void *, void (*)(void *));
   static unsigned long (*at)(unsigned long, long);
   static void *mainQueue;
@@ -145,7 +157,7 @@ static int onMain(long ms, void (*fn)(void *)) {
     blog("no main queue");
     return 0;
   }
-  after(at(0, ms * 1000000), mainQueue, 0, fn);
+  after(at(0, ms * 1000000), mainQueue, arg, fn);
   return 1;
 }
 
@@ -157,27 +169,25 @@ static void bootDone(void) {
   notify_post("com.apple.springboard.finishedstartup");
 }
 
-// Ends the boot when the app's scene has content.
+// Ends the boot when the app's scene has content. arg: the app (g_app) it waits for.
 static void watchContent(void *arg) {
-  (void)arg;
-  if (g_ready) return;
+  if (g_ready || (long)arg != g_app) return;
   long state = g_scene ? M0(long, g_scene, "contentState") : 0;
   if (state != g_contentState) blog("app content state %ld", state);
   g_contentState = state;
-  if (state == kContentReady || nowMs() - g_launchedAt >= kContentMs || !onMain(kContentPollMs, watchContent))
+  if (state == kContentReady || nowMs() - g_launchedAt >= kContentMs || !onMain(kContentPollMs, watchContent, arg))
     bootDone();
 }
 
 static void showApp(void);
 
 static void relaunch(void *arg) {
-  (void)arg;
+  if ((long)arg != g_app) return;
   g_relaunching = 0;
   showApp();
 }
 
-static void appEnded(void *arg) {
-  (void)arg;
+static void appEnded(void) {
   if (g_relaunching) return;
   long ran = nowMs() - g_launchedAt;
   if (ran >= kShortRunMs) g_fails = 0;
@@ -187,7 +197,77 @@ static void appEnded(void *arg) {
     return;
   }
   blog("app %s ended after %ld ms; launching it again (%d of %d)", g_ident, ran, g_fails, kMaxFails);
-  g_relaunching = onMain(kRelaunchMs, relaunch);
+  g_relaunching = onMain(kRelaunchMs, relaunch, (void *)g_app);
+}
+
+// The app that ran is gone: launches the one g_ident names now.
+static void openNext(void) {
+  g_waiting = 0;
+  g_fails = 0;
+  showApp();
+}
+
+static void closeTimeout(void *arg) {
+  if (!g_waiting || arg != g_closing) return;
+  blog("the last app did not end in %d ms", kCloseMs);
+  openNext();
+}
+
+// Ends the app that runs, then launches the app kConfig names. arg: unused.
+static void openOther(void *arg) {
+  (void)arg;
+  char next[sizeof g_ident];
+  if (!bundleID(next, sizeof next) || (next[0] == '-' && !next[1])) return;
+  if (M1(BOOL, str(next), "isEqualToString:", id, str(g_ident)) && !g_waiting) {
+    // It runs already: only the start screen is to go away.
+    if (g_ready) {
+      g_ready = 0;
+      bootDone();
+    }
+    return;
+  }
+  id old = 0;
+  if (!g_waiting) {
+    id manager = M0(id, getClass("FBProcessManager"), "sharedInstance");
+    if (can(manager, "applicationProcessesForBundleIdentifier:")) {
+      id all = M1(id, manager, "applicationProcessesForBundleIdentifier:", id, str(g_ident));
+      if (all && M1(BOOL, all, "respondsToSelector:", SEL, selector("allObjects"))) all = M0(id, all, "allObjects");
+      if (all) old = M0(id, all, "firstObject");
+    }
+  }
+  blog("open %s; was %s", next, g_ident);
+  format(g_ident, sizeof g_ident, "%s", next);
+  g_app++;
+  g_relaunching = g_ready = 0;
+  g_contentState = 0;
+  if (g_waiting) return;  // the last app is ending: the newest name is opened
+  if (!old || !can(old, "killForReason:andReport:withDescription:")) {
+    openNext();
+    return;
+  }
+  if (g_closing) M0(void, g_closing, "release");
+  g_closing = M0(id, old, "retain");
+  g_waiting = 1;
+  ((void (*)(id, SEL, long, BOOL, id))msgSend)(old, selector("killForReason:andReport:withDescription:"),
+                                               kKillReasonUser, 0, str("another app is opened"));
+  if (!onMain(kCloseMs, closeTimeout, g_closing)) openNext();
+}
+
+// Reads kOpen: each byte is an open. On its own thread. The Android app sees by the FIFO having
+// a reader that ipa-board takes opens.
+static void *watchOpens(void *arg) {
+  (void)arg;
+  mkfifo(kOpen, 0666);
+  int fd = open(kOpen, O_RDWR);  // for writing too: a read then waits instead of ending
+  if (fd < 0) {
+    blog("cannot open %s", kOpen);
+    return 0;
+  }
+  char buf[16];
+  while (read(fd, buf, sizeof buf) > 0) onMain(0, openOther, 0);
+  blog("no more opens");
+  close(fd);
+  return 0;
 }
 
 // FBProcessManagerObserver. FrontBoard may call it on any queue.
@@ -195,13 +275,25 @@ static void didAddProcess(id self, SEL cmd, id manager, id process) {
   (void)self, (void)cmd, (void)manager, (void)process;
 }
 
+// arg: the process, retained by didRemoveProcess.
+static void processRemoved(void *arg) {
+  id process = arg;
+  id bundle = M0(id, process, "bundleIdentifier");
+  if (process == g_closing) {
+    blog("the last app has ended");
+    if (g_waiting) openNext();
+  } else if (bundle && !g_waiting && M1(BOOL, bundle, "isEqualToString:", id, str(g_ident))) {
+    id why = M0(id, M0(id, process, "exitContext"), "description");
+    blog("app process removed: %s", why ? M0(const char *, why, "UTF8String") : "?");
+    appEnded();
+  }
+  M0(void, process, "release");
+}
+
 static void didRemoveProcess(id self, SEL cmd, id manager, id process) {
   (void)self, (void)cmd, (void)manager;
-  id bundle = M0(id, process, "bundleIdentifier");
-  if (!bundle || !M1(BOOL, bundle, "isEqualToString:", id, str(g_ident))) return;
-  id why = M0(id, M0(id, process, "exitContext"), "description");
-  blog("app process removed: %s", why ? M0(const char *, why, "UTF8String") : "?");
-  onMain(0, appEnded);
+  M0(id, process, "retain");
+  if (!onMain(0, processRemoved, process)) M0(void, process, "release");
 }
 
 static void watchProcesses(void) {
@@ -284,7 +376,10 @@ static void showApp(void) {
   });
   blog("app %s asked to the foreground", g_ident);
   g_launchedAt = nowMs();
-  if (g_launches == 1) watchContent(0);
+  if (g_watched != g_app) {  // once an app, not once a run
+    g_watched = g_app;
+    watchContent((void *)g_app);
+  }
 }
 
 // Rebuilds Launch Services' database from the bundles on disk, as the installer does after it
@@ -331,6 +426,8 @@ static BOOL didFinishLaunching(id self, SEL cmd, id app, id options) {
     void *thread;
     if (pthread_create(&thread, 0, rebuildApps, 0) != 0) blog("no thread for the rebuild");
   }
+  void *opens;
+  if (pthread_create(&opens, 0, watchOpens, 0) != 0) blog("no thread for opens");
   // "-": no app chosen yet (IpaApps.NONE); iOS runs to install one.
   if (g_ident[0] == '-' && !g_ident[1]) {
     bootDone();

@@ -743,7 +743,18 @@ final class Installer {
                 && signal(new File(device.home(c), "quick-actions.fifo"), (byte)(locked ? 'R' : 'r'));
     }
 
-    private static boolean signal(File fifo, byte command) {
+    /** Whether something in iOS reads `fifo`. */
+    static boolean listening(File fifo) {
+        try {
+            Os.close(Os.open(fifo.getPath(), OsConstants.O_WRONLY | OsConstants.O_NONBLOCK | OsConstants.O_NOFOLLOW, 0));
+            return true;
+        } catch (ErrnoException e) {
+            return false;
+        }
+    }
+
+    /** Writes `command` into `fifo`; false if nobody in iOS reads it. */
+    static boolean signal(File fifo, byte command) {
         try {
             FileDescriptor fd = Os.open(fifo.getPath(), OsConstants.O_WRONLY | OsConstants.O_NONBLOCK | OsConstants.O_NOFOLLOW, 0);
             try { return OsConstants.S_ISFIFO(Os.fstat(fd).st_mode) && Os.write(fd, new byte[]{command}, 0, 1) == 1; }

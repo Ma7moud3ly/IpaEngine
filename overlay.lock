@@ -40,3 +40,4 @@ app/src/dev/idroid/panel/Installer.java	3d482aa3fbab676460556353b2a91c06c8a6f089
 app/src/dev/idroid/panel/BatteryLink.java	52b4cb22673a8b2a618822e7d526451c1f6a9aea
 app/src/dev/idroid/panel/CameraLink.java	7a245cc013022c437f3f502cad53bad54e4eee8b
 app/src/dev/idroid/panel/VideoDecoderLink.java	2ea9e30d920612b40a0c0b8c8a6a6768bdd374ae
+app/src/dev/idroid/panel/PanelView.java	70f346fd19b23da5c680ebef16225568239a2f7e

@@ -12,13 +12,17 @@ When `/private/var/idroid/ls-rebuild` exists (the Android app writes it after an
 ipa-board rebuilds Launch Services' database on a thread, which drops the deleted app, then
 deletes the file. On the Poco this takes about 75 s and runs while the app is open.
 
-When the app ends, ipa-board launches it again after 1 s, with a new scene. After 5 runs in a
+ipa-board reads the FIFO `/private/var/idroid/app-open`. At a byte it reads app-mode again; if
+that names another app, it ends the one that runs (`FBApplicationProcess killForReason:`),
+waits up to 3 s for it to be gone, and launches the other with a new scene. iOS keeps running.
+
+When the app ends by itself, ipa-board launches it again after 1 s, with a new scene. After 5 runs in a
 row that each ended within 60 s it stops trying. `/private/var/tmp/ipa-board.log` has each end
 with FrontBoard's reason.
 
 ipa-board posts `com.apple.springboard.finishedstartup`, which takes the Android app's start
 screen away, when the app's scene has content (`FBScene contentState`), 30 s after the app's
-launch if it has none by then, or when it stops trying.
+launch if it has none by then, or when it stops trying. It posts it once for each app opened.
 
 ## Why
 
@@ -120,5 +124,9 @@ What it takes:
 Milestone 3's relaunch works on the Poco: an `FBProcessManager` observer
 (`processManager:didRemoveProcess:`) tells that the app ended, and a killed app was asked to
 the foreground again 1.1 s later and took touches.
+
+Switching to another app through `app-open` works on the Poco: the other app is usually on
+the screen 2 to 3 s after the tap (about 50 s when iOS restarted), and takes touches. Some starts
+take 7 s or more, mostly soon after iOS has started.
 
 Next: milestone 3's open requests.

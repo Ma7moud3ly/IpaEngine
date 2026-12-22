@@ -215,6 +215,19 @@ public final class MainActivity extends Activity {
         if (a != null && !a.isFinishing() && !a.isDestroyed()) a.finish();
     }
 
+    /** iOS is about to open another app: the open panel waits for its ready signal. Any thread. */
+    static void awaitReady() {
+        java.lang.ref.WeakReference<MainActivity> v = visible;
+        MainActivity a = v == null ? null : v.get();
+        if (a != null && a.panel != null) a.panel.onReady(false, 0);
+    }
+
+    /** Shows the start screen of the app that app mode names now. Main thread. */
+    static void showStartScreen() {
+        MainActivity a = visible == null ? null : visible.get();
+        if (a != null && a.startScreen != null && !a.isFinishing() && !a.isDestroyed()) a.startScreen.begin();
+    }
+
     /** Closes this task when Settings shuts down all instances. */
     static void closeTask() {
         MainActivity a = visible == null ? null : visible.get();

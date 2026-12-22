@@ -31,8 +31,8 @@ import java.util.List;
  * IpaEngine's launcher screen: the IPAs installed in iOS (IpaApps), each opened with a tap
  * and with a menu to pin it to Android's launcher or uninstall it, and Import IPA, which picks
  * IPA files and installs them (InstallActivity, Installer). A phone not set up yet goes to
- * IpaSetupActivity first. A pinned shortcut starts it with IpaApps.EXTRA_APP: it opens that
- * app and closes.
+ * IpaSetupActivity first. OpenActivity starts it with IpaApps.EXTRA_APP for an app it cannot
+ * open at once: it opens that app and closes.
  */
 public final class HomeActivity extends Activity {
     private static final int ASK_NOTIFICATIONS = 1;
@@ -56,6 +56,7 @@ public final class HomeActivity extends Activity {
             return;
         }
         if (openPinned(getIntent())) return;
+        new Thread(() -> IpaApps.updatePins(this), "update-pins").start();
         look = look();
         ui = new Ui(this);
         LinearLayout root = new LinearLayout(this);
@@ -119,15 +120,19 @@ public final class HomeActivity extends Activity {
         return ThemePrefs.mode(this) + " " + AppLanguage.saved(this);
     }
 
-    /** A pinned shortcut's start: opens its app and finishes; false for any other start. */
+    /** A start with EXTRA_APP: opens that app and finishes; false for any other start. */
     private boolean openPinned(Intent intent) {
         String id = intent == null ? null : intent.getStringExtra(IpaApps.EXTRA_APP);
         if (id == null) return false;
         new Thread(() -> {
+            IpaApps.updatePins(this);
             IpaApps.App app = IpaApps.find(this, id);
             runOnUiThread(() -> {
-                if (app == null) Toast.makeText(this, R.string.home_gone, Toast.LENGTH_LONG).show();
-                else IpaApps.open(this, app);
+                if (app != null) {
+                    IpaApps.open(this, app, true);
+                    return;
+                }
+                Toast.makeText(this, R.string.home_gone, Toast.LENGTH_LONG).show();
                 finish();
             });
         }, "open-pinned").start();
@@ -165,7 +170,7 @@ public final class HomeActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10));
-        r.setOnClickListener(v -> IpaApps.open(this, app));
+        r.setOnClickListener(v -> IpaApps.open(this, app, false));
         android.util.TypedValue ripple = new android.util.TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
         r.setBackgroundResource(ripple.resourceId);
