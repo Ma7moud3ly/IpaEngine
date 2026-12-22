@@ -59,6 +59,14 @@ IpaEngine.
 Screens an app draws with its own navigation, such as a JavaScript one, count as the first
 screen.
 
+## Colour in Flutter apps
+
+`ipa-back.dylib` answers `false` when Flutter asks for `FLTEnableWideGamut` and the app's
+`Info.plist` does not set it. Flutter then draws in 8-bit colour, as iOS's screen here does. An
+app that sets the key keeps its own choice.
+
+How it works and what it gives: [optimizations.md](optimizations.md#6-faster-graphics-in-flutter-apps).
+
 ## Keyboard
 
 The app draws iOS's on-screen keyboard in its own process, once UIKit's keyboard arbiter says the

@@ -11,6 +11,7 @@ Android 12) with iOS 27.2.1, December 2026.
 | Free storage | 50 GB | about 2.5 GB |
 | Installing an app, iOS running | about a minute | 2 to 4 s |
 | iOS stopped, until the app starts | 54.7 s | 20.5 s |
+| Wonderous, a Flutter app, scrolling | 8 frames a second | 25 to 32 |
 | Kernel, without pointer authentication | Linux 4.19 | Linux 4.14 |
 
 ## 1. Storage: from 50 GB to 2.5 GB
@@ -157,7 +158,45 @@ IpaEngine runs one iOS version, 27.2.1 for iPhone 14. Older Android phones are w
 The Adreno 618 works through a GPU patch that has been in iDroid since v0.11.0. Memory is still
 6 GB, as iDroid; app mode's memory use has not been measured.
 
-## 6. Other changes
+## 6. Faster graphics in Flutter apps
+
+By default, Flutter draws in wide colour on an iPhone whose screen has it. Each pixel then takes 8 bytes
+in place of 4, and Flutter keeps 4 samples of each pixel to smooth edges. Every frame moves twice
+the memory, and a phone with a small GPU spends its time on that: with Wonderous open, the Poco's
+Adreno 618 was busy 59 of 60 seconds. The colours are not seen, as iOS's screen in IpaEngine has 8
+bits a colour.
+
+IpaEngine makes Flutter draw in normal, 8-bit colour:
+
+1. As it starts, Flutter's engine asks `NSBundle` for the key `FLTEnableWideGamut` of the app's
+   `Info.plist`. Without the key, it uses wide colour.
+2. `ipa-back.dylib`, which ikernel loads into each app before the app's own code, answers that
+   question with `false` (`infoValue` in `guest/board/ipa-back.c`).
+3. An app that sets the key itself gets its own value.
+
+It applies to apps that are already installed, and the app's files stay as they are. Other apps are
+drawn as before.
+
+**Settings > Graphics** sets the scale iOS draws every app at:
+
+| | Scale | Pixels |
+|---|---|---|
+| Sharp (the default) | 3x | all |
+| Fast | 2x | 4/9 |
+
+The choice is saved at once and applies the next time iOS starts. The layout stays the same.
+
+Wonderous (Flutter) on the Poco, in frames a second:
+
+| | Wide colour, 3x | Normal colour, 3x | Normal colour, 2x |
+|---|---|---|---|
+| Swiping the home screen | 4 | 18 to 23 | 39 |
+| Scrolling an article | 8 | 25 to 32 | 42 |
+
+To measure it, read the lines `frames to the app` in `files/gpu-host.log` while swiping. The first
+seconds after iOS starts are slower and do not count.
+
+## 7. Other changes
 
 | Change | Where |
 |---|---|

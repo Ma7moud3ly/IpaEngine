@@ -45,6 +45,10 @@
 
     <!-- The settings (IpaSettingsActivity). -->
     <string name="ipa_settings_general">General</string>
+    <string name="ipa_graphics">Graphics</string>
+    <string name="ipa_graphics_sharp">Sharp (3×)</string>
+    <string name="ipa_graphics_fast">Fast (2×)</string>
+    <string name="ipa_graphics_next">Applies the next time iOS starts</string>
     <string name="ipa_settings_stop">Stop iOS</string>
     <string name="ipa_settings_stop_detail">Ends iOS and closes the app to free its memory</string>
     <string name="ipa_settings_stop_confirm">iOS stops and the app closes. Installed apps and their data stay.</string>

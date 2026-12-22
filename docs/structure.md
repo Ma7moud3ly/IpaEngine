@@ -94,7 +94,7 @@ to instead of Apple's SDK. `board/` also has the app's `Info.plist`.
 
 | Script | What it builds |
 |---|---|
-| `build-board.sh` | `IPABoard.app`, and `ipa-back.dylib`, which goes back inside the app |
+| `build-board.sh` | `IPABoard.app`, and `ipa-back.dylib`, which goes back inside the app and sets Flutter's colour |
 | `build-applaunch.sh` | `ipa-launch` |
 | `build-register.sh`, `macho-edit.py` | `ipa-register.dylib`, and iDroid's installer linked to it |
 | `build-apk.sh` (override) | The APK |

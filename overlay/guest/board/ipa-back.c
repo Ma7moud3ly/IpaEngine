@@ -10,6 +10,8 @@
 // it takes back swipes; Flutter's popRoute; Compose's back gesture; ends a search; pops a
 // navigation controller; dismisses what is presented; any web view's last page.
 //
+// It also keeps Flutter's drawing in 8-bit colour (infoValue).
+//
 // No iOS SDK: libSystem alone, UIKit through the Objective-C runtime. All on the main queue but the
 // notification itself.
 
@@ -39,6 +41,7 @@ static SEL (*selector)(const char *);
 static void *msgSend;
 static id (*instanceMethod)(Class, SEL);
 static void *(*setImplementation)(id, void *);
+static void *(*implementation)(id);
 
 #define M0(R, o, s) ((R(*)(id, SEL))msgSend)((id)(o), selector(s))
 #define M1(R, o, s, T1, a) ((R(*)(id, SEL, T1))msgSend)((id)(o), selector(s), a)
@@ -313,12 +316,37 @@ static void start(void *arg) {
   });
 }
 
+static id (*g_infoValue)(id, SEL, id);
+
+static int same(const char *a, const char *b) {
+  while (*a && *a == *b) ++a, ++b;
+  return *a == *b;
+}
+
+// -[NSBundle objectForInfoDictionaryKey:]: Flutter draws in 8-bit colour, as the screen is, unless
+// the app's own Info.plist chooses. Wide colour takes twice the memory for each pixel.
+static id infoValue(id self, SEL cmd, id key) {
+  id value = g_infoValue(self, cmd, key);
+  if (value || !key) return value;
+  const char *name = M0(const char *, key, "UTF8String");
+  if (!name || !same(name, "FLTEnableWideGamut")) return 0;
+  return M1(id, getClass("NSNumber"), "numberWithBool:", BOOL, 0);
+}
+
 __attribute__((constructor)) static void load(void) {
   getClass = (id (*)(const char *))dlsym(RTLD_DEFAULT, "objc_getClass");
   selector = (SEL (*)(const char *))dlsym(RTLD_DEFAULT, "sel_registerName");
   msgSend = dlsym(RTLD_DEFAULT, "objc_msgSend");
   instanceMethod = (id (*)(Class, SEL))dlsym(RTLD_DEFAULT, "class_getInstanceMethod");
   setImplementation = (void *(*)(id, void *))dlsym(RTLD_DEFAULT, "method_setImplementation");
-  if (!getClass || !selector || !msgSend || !instanceMethod || !setImplementation) return;
+  implementation = (void *(*)(id))dlsym(RTLD_DEFAULT, "method_getImplementation");
+  if (!getClass || !selector || !msgSend || !instanceMethod || !setImplementation || !implementation) return;
+  // Before the app's own code: Flutter reads the key as it starts.
+  id bundle = getClass("NSBundle");
+  id method = bundle ? instanceMethod(bundle, selector("objectForInfoDictionaryKey:")) : 0;
+  if (method) {
+    g_infoValue = (id (*)(id, SEL, id))implementation(method);
+    setImplementation(method, infoValue);
+  }
   dispatch_after_f(dispatch_time(0, 0), _dispatch_main_q, 0, start);
 }

@@ -5,6 +5,7 @@ package dev.idroid.panel;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
@@ -21,8 +22,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * IpaEngine's settings: theme, language, running in the background, stopping iOS, sharing
- * logs, and the version and licenses. iDroid's settings (SettingsActivity) stay in the app
+ * IpaEngine's settings: theme, language, graphics, running in the background, stopping iOS,
+ * sharing logs, and the version and licenses. iDroid's settings (SettingsActivity) stay in the app
  * for MainActivity's own links.
  */
 public final class IpaSettingsActivity extends Activity {
@@ -76,6 +77,16 @@ public final class IpaSettingsActivity extends Activity {
                 }));
 
         g = ui.card(body, getString(R.string.setup_ios));
+        SharedPreferences display = getSharedPreferences(PhoneDisplay.PREFS, MODE_PRIVATE);
+        String[] graphics = {getString(R.string.ipa_graphics_sharp), getString(R.string.ipa_graphics_fast)};
+        int now = display.getInt(PhoneDisplay.SCALE, 3) == 2 ? 1 : 0;
+        ui.row(g, getString(R.string.ipa_graphics), graphics[now], v ->
+                ui.choose(getString(R.string.ipa_graphics), graphics, now, which -> {
+                    if (which == now) return;
+                    display.edit().putInt(PhoneDisplay.SCALE, which == 1 ? 2 : 3).commit();
+                    Toast.makeText(this, R.string.ipa_graphics_next, Toast.LENGTH_LONG).show();
+                    render();
+                }));
         boolean battery = Setup.batteryUnrestricted(this);
         ui.row(g, getString(R.string.battery_item), getString(battery ? R.string.battery_off : R.string.battery_on),
                 v -> allowBackground());

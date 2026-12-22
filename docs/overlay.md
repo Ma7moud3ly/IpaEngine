@@ -184,7 +184,7 @@ them.
   Cancel stops a job that is queued or unpacking, or takes it back from iOS's inbox before
   iOS claims it. When everything is installed it closes and the home screen
   lists the new apps.
-- `IpaSettingsActivity`: the settings, in place of iDroid's: theme, language, battery
+- `IpaSettingsActivity`: the settings, in place of iDroid's: theme, language, graphics, battery
   optimization, Stop iOS, Share logs, the version, the credit to iDroid and the licenses.
   The launcher's Settings shortcut (`app/res/xml/shortcuts.xml`) and the home screen's
   gear open it.

@@ -38,6 +38,10 @@
     <string name="home_gone_shortcut">أُزيل %1$s.</string>
 
     <string name="ipa_settings_general">عام</string>
+    <string name="ipa_graphics">الرسومات</string>
+    <string name="ipa_graphics_sharp">دقيقة (3×)</string>
+    <string name="ipa_graphics_fast">سريعة (2×)</string>
+    <string name="ipa_graphics_next">يُطبَّق عند بدء تشغيل النظام في المرة القادمة</string>
     <string name="ipa_settings_stop">إيقاف النظام</string>
     <string name="ipa_settings_stop_detail">يوقف النظام ويغلق التطبيق لتحرير الذاكرة</string>
     <string name="ipa_settings_stop_confirm">سيتوقف النظام ويُغلق التطبيق. تبقى التطبيقات المثبتة وبياناتها.</string>

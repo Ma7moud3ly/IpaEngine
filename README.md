@@ -101,12 +101,14 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
   **Cancel** stops an install that iOS has not started yet.
 - **Fast installation** (not in iDroid). A small library in the installer, `ipa-register`, registers only the app you
   import, so it is ready in seconds. If that fails, iOS registers every app, as iDroid does.
+- **Faster Flutter apps** (not in iDroid). Flutter draws in normal colour in place of wide colour, 3 to 5 times faster
+  on a Poco X3 NFC ([how](docs/optimizations.md#6-faster-graphics-in-flutter-apps)).
 - **Your iOS apps in an Android list.** Tap one to open it. Its menu pins it to the Android home screen or uninstalls
   it, data included.
 - **Home-screen shortcuts** open straight into the app.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
 - **Stop iOS** from the notification when you are done, to save battery and memory.
-- **Settings:** light or dark theme, English or Arabic, battery optimization, stop iOS, and share logs.
+- **Settings:** light or dark theme, English or Arabic, sharp or fast graphics, battery optimization, stop iOS, and share logs.
 
 ## Requirements
 
