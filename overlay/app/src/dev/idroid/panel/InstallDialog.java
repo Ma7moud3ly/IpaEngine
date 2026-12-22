@@ -39,8 +39,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * The dialog of an IPA import, in place of iDroid's installation history: each IPA picked
  * with a progress bar, its stage and its percentage. Unpacking is measured in bytes against
  * the payload's size; iOS's steps (checking, moving, registering) follow at fixed points.
- * Cancel stops the jobs not yet claimed by iOS. When all are installed it closes and brings
- * the home screen, which lists the new apps; a failure stays shown until Close.
+ * While iOS starts, the stage says what the lazy store fetches. Cancel stops the jobs not yet
+ * claimed by iOS. When all are installed it closes and the home screen lists the new apps; a
+ * failure stays shown until Close.
  *
  * Also the worker's side of it (Installer): each job's payload size, and the cancel requests.
  */
@@ -94,6 +95,7 @@ final class InstallDialog {
     private TextView title, subtitle;
     private Button action;
     private String last;
+    private String fetching;  // what the lazy store does, or null
     private boolean closing, finished;
     private long opened;
 
@@ -171,12 +173,23 @@ final class InstallDialog {
         new Thread(() -> {
             List<InstallJobs.Job> mine = new ArrayList<>();
             for (InstallJobs.Job j : jobs.list()) if (j.id.compareTo(since) >= 0) mine.add(j);
+            String fetch = fetchText();
             main.post(() -> {
                 if (closing || !dialog.isShowing()) return;
+                fetching = fetch;
                 render(mine);
                 main.postDelayed(this::poll, 400);
             });
         }, "install-dialog").start();
+    }
+
+    /** The lazy store's prefetch or its error, or null when there is neither. */
+    private String fetchText() {
+        FetchProgress.State s = FetchProgress.read(activity);
+        if (s == null) return null;
+        if (s.failing()) return activity.getString(R.string.fetch_error);
+        return s.prefetching()
+                ? activity.getString(R.string.start_fetching_percent, (int) (100 * s.done / s.total)) : null;
     }
 
     private void render(List<InstallJobs.Job> all) {
@@ -189,6 +202,7 @@ final class InstallDialog {
         }
         StringBuilder state = new StringBuilder();
         for (InstallJobs.Job j : all) state.append(j.id).append(j.stage).append(j.bytes).append(j.detail);
+        state.append(fetching);
         if (state.toString().equals(last)) return;
         last = state.toString();
 
@@ -306,6 +320,7 @@ final class InstallDialog {
     }
 
     private String stageText(InstallJobs.Job j) {
+        if (fetching != null && "waiting".equals(j.stage)) return fetching;
         int res;
         switch (j.stage) {
             case "queued": res = R.string.ipa_queued_job; break;
@@ -378,12 +393,13 @@ final class InstallDialog {
         }, "install-cancel").start();
     }
 
-    /** Closes the dialog and brings the home screen, which lists the apps again. */
+    /** Closes the dialog; the home screen lists the apps again. */
     private void close() {
         if (closing) return;
         closing = true;
         if (dialog.isShowing()) dialog.dismiss();
-        if (!activity.isFinishing() && !activity.isDestroyed())
-            activity.startActivity(new Intent(activity, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        if (activity instanceof HomeActivity) ((HomeActivity) activity).render();
+        else activity.startActivity(new Intent(activity, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
 }

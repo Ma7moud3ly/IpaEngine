@@ -93,16 +93,27 @@ public final class HomeActivity extends Activity {
         Button importIpa = new Button(this);
         importIpa.setText(R.string.home_import);
         ui.primary(importIpa);
-        importIpa.setOnClickListener(v -> {
-            IpaApps.prepareImport(this);
-            InstallActivity.pick(this);
-        });
+        importIpa.setOnClickListener(v -> InstallActivity.pick(this));
         root.addView(importIpa, ui.wrap(ui.dp(12)));
         setContentView(root);
 
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
+        if (saved == null) install(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        install(intent);
+    }
+
+    /** IPA files from InstallActivity: installs them under InstallDialog, on this screen. */
+    private void install(Intent intent) {
+        if (ui == null || intent == null || !Installer.ACTION.equals(intent.getAction())) return;
+        IpaApps.startIos(this);
+        Installer.handle(this, intent);
     }
 
     @Override
@@ -146,7 +157,7 @@ public final class HomeActivity extends Activity {
     }
 
     /** Lists the apps: read on a thread (plists and icons), shown when it is done. */
-    private void render() {
+    void render() {
         int at = ++shown;
         new Thread(() -> {
             List<IpaApps.App> apps = IpaApps.list(this);

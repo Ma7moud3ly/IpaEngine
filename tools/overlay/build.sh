@@ -1,6 +1,7 @@
 #!/bin/sh
 # build.sh: the app, out/ipa-engine.apk. It stages the tree (stage.sh), then builds ikernel,
-# the app-mode launcher (ipa-launch), app mode's system app (IPABoard.app), fwprep and the APK in the ipa-apk-builder Docker image
+# the app-mode launcher (ipa-launch), app mode's system app (IPABoard.app), the installer's
+# library (ipa-register.dylib), fwprep and the APK in the ipa-apk-builder Docker image
 # (tools/apk-builder/Dockerfile), with the Android NDK, SDK, Go and Java in it.
 #
 #   tools/overlay/build.sh            (APP_ID and APP_NAME as stage.sh takes them)
@@ -55,6 +56,7 @@ mkdir -p build/android
 cp /tmp/b/ikernel build/android/ikernel
 ANDROID_NDK=$N sh scripts/build-applaunch.sh > /tmp/al.log 2>&1 || { cat /tmp/al.log; exit 1; }
 ANDROID_NDK=$N sh scripts/build-board.sh > /tmp/board.log 2>&1 || { cat /tmp/board.log; exit 1; }
+ANDROID_NDK=$N sh scripts/build-register.sh > /tmp/register.log 2>&1 || { cat /tmp/register.log; exit 1; }
 ANDROID_HOME=/opt/android-sdk sh scripts/build-apk.sh > /tmp/apk.log 2>&1 || { tail -20 /tmp/apk.log; exit 1; }
 grep -E "build-apk.sh: (version|no )" /tmp/apk.log || true
 '

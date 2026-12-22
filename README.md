@@ -57,13 +57,15 @@ IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what r
 | **iOS on the phone** | the whole system, unpacked before the first boot | only the parts iOS has used, fetched the first time it touches them |
 | **What starts** | all of iOS | your app and the services it needs |
 | **Time until the app starts** (iOS stopped) | 54.7 s, after SpringBoard | 20.5 s, with ipa-board |
+| **Installing an app** (iOS running) | about a minute: iOS registers all of its apps again | 2 to 4 s: iOS registers only the new app |
 | **Siri's speech models** | downloaded in the background (~700 MB) | never downloaded |
 | **Languages** | all | English |
 | **Opening an app** | from the Home Screen inside iOS | from an Android app list, or its own Android home-screen shortcut |
 | **Kernel** | Linux 4.19+ (without pointer authentication) | Linux 4.14+ (without pointer authentication) |
 
 Storage and times are measured on a Poco X3 NFC (Snapdragon 732G, Adreno 618, Linux 4.14): 2.06 GB of app data after
-a fresh install and the first launch of a small SwiftUI app.
+a fresh install and the first launch of a small SwiftUI app. Install times are for apps of 0.2 to 60 MB, with iDroid's
+installer and with ours in the same iOS; just after iOS starts, ours takes longer (16 to 40 s).
 
 ## How IpaEngine works
 
@@ -97,6 +99,8 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 
 - **Install an `.ipa`** with **Import IPA**, or share one to the app. A dialog shows each app's progress, and
   **Cancel** stops an install that iOS has not started yet.
+- **Fast installation** (not in iDroid). A small library in the installer, `ipa-register`, registers only the app you
+  import, so it is ready in seconds. If that fails, iOS registers every app, as iDroid does.
 - **Your iOS apps in an Android list.** Tap one to open it. Its menu pins it to the Android home screen or uninstalls
   it, data included.
 - **Home-screen shortcuts** open straight into the app.
@@ -125,6 +129,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - [x] Background prefetch from a recorded profile
 - [x] `ipa-board` in SpringBoard's place
 - [x] Android app list, installer with progress and Cancel, uninstall, home-screen shortcuts
+- [x] Fast installation: only the imported app is registered
 - [ ] Lazy store from Apple's servers: no computer needed
 - [ ] First release APK
 
@@ -144,6 +149,7 @@ overlay/            IpaEngine's files, laid over iDroid at build time (overlay.l
   kernel/           ikernel: faults and reads that wait for the lazy store
   guest/board/      ipa-board, the system app in SpringBoard's place
   guest/applaunch/  ipa-launch, which opens the app when SpringBoard runs
+  guest/installer/  ipa-register, which registers one app after an import
   tools/fwprep/     firmware preparation: the store, IPSW ranges, Siri and app-mode jobs
 tools/              build (overlay/, apk-builder/), slim iOS (slim/), measurements (measure/), phone/, brand/
 docs/               design notes

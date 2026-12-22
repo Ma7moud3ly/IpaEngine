@@ -55,6 +55,7 @@
             android:name=".HomeActivity"
             android:exported="true"
             android:theme="@style/Theme.Idroid"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
