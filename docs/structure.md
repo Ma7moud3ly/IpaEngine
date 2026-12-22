@@ -46,6 +46,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | **iOS** | |
 | `Kernel.java` (override) | Starts and stops iOS |
 | `GuestFiles.java` (override) | Puts our iOS programs into the root before each boot |
+| `AppBack.java` | Android's back inside the iOS app |
 | `LazyStore.java`, `FetchProgress.java` | Start the lazy store; show its progress |
 | `StopRuntime.java`, `BackgroundService.java` (override) | The notification and its Stop button |
 | **Device** | |
@@ -65,6 +66,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `names.cpp`, `names.h` | Lazy names: asks the store for files and folders not made yet |
 | `timeline.cpp`, `timeline.h` | `--log time`: when each program starts and which services it talks to |
 | `loader.cpp`, `bsd.cpp`, `bsd_fs.cpp`, `bsd_sysctl.cpp`, `codesign.cpp`, `memobj.cpp`, `signals.cpp`, `trap.cpp`, `vm.cpp` (overrides) | Call `lazy.cpp` where iOS opens, reads, maps or runs a file |
+| `proc.cpp` (override) | Inserts `ipa-back.dylib` into the app |
 | `proc.cpp`, `ipc.cpp`, `iokit.cpp`, `log.h`, `main.cpp` (overrides) | Call `timeline.cpp` |
 | `path.cpp`, `path.h`, `darwin.cpp`, `bsd.cpp`, `bsd_fs.cpp`, `proc.cpp` (overrides) | Call `names.cpp` where iOS looks up a path or lists a folder |
 | `identity.cpp` (override) | The screen sizes iOS accepts |
@@ -92,7 +94,7 @@ to instead of Apple's SDK. `board/` also has the app's `Info.plist`.
 
 | Script | What it builds |
 |---|---|
-| `build-board.sh` | `IPABoard.app` |
+| `build-board.sh` | `IPABoard.app`, and `ipa-back.dylib`, which goes back inside the app |
 | `build-applaunch.sh` | `ipa-launch` |
 | `build-register.sh`, `macho-edit.py` | `ipa-register.dylib`, and iDroid's installer linked to it |
 | `build-apk.sh` (override) | The APK |

@@ -386,7 +386,10 @@ public final class MainActivity extends Activity {
                     () -> { if (panel != null) panel.resyncOrientation(); });
         }
         panel = new PanelView(this);
-        if (appMode(device)) startScreen = new StartScreen(this, panel);
+        if (appMode(device)) {
+            startScreen = new StartScreen(this, panel);
+            panel.setWholeEdgesBack(true);
+        }
         boolean portraitOnly = !watch && !mac && orientationLock == null;
         if (portraitOnly) panel.setPortraitLocked(true);
         if (orientationLock != null) {
@@ -471,14 +474,28 @@ public final class MainActivity extends Activity {
             return;
         }
         if (appMode(Device.current(this))) {
-            // App mode has no Home Screen: back is IpaEngine's home, iOS keeps running.
-            startActivity(new android.content.Intent(this, HomeActivity.class)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            if (panel.showsIos()) backInApp();
+            else showHome();
         } else if (mac || !panel.showsIos()) {
             moveTaskToBack(true);
         } else {
             panel.home();
         }
+    }
+
+    /** Back in app mode: a step back in the iOS app, or IpaEngine's home from its first screen. */
+    private void backInApp() {
+        AppBack.ask(this, answer -> {
+            if (!resumed || isFinishing() || isDestroyed()) return;
+            if (answer == AppBack.SWIPE) panel.backSwipe();
+            else if (answer == AppBack.NONE) showHome();
+        });
+    }
+
+    /** IpaEngine's home, app mode's Home Screen; iOS keeps running. */
+    private void showHome() {
+        startActivity(new android.content.Intent(this, HomeActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
 
     /**
@@ -489,16 +506,15 @@ public final class MainActivity extends Activity {
      * Home, where Android has a back button: where it navigates by gestures, or does not say how,
      * the gesture was one the panel did not see (begun over a system bar, say) and its edge is
      * not known, so nothing is done rather than a Home that a swipe from the left did not ask for.
+     * In app mode every back is the app's first (backInApp), whatever its edge.
      */
     private void backUnseen() {
-        if (mac || !panel.showsIos()) {
+        if (mac || !panel.showsIos() || appMode(Device.current(this))) {
             backWithoutGesture();
             return;
         }
         int edge = panel.takenEdge();
-        // App mode: a back iOS did not take from the left edge is IpaEngine's home.
-        if (edge == PanelView.EDGE_RIGHT || (edge == PanelView.EDGE_NONE
-                && (hasBackButton() || appMode(Device.current(this))))) backWithoutGesture();
+        if (edge == PanelView.EDGE_RIGHT || (edge == PanelView.EDGE_NONE && hasBackButton())) backWithoutGesture();
     }
 
     /**
@@ -531,7 +547,8 @@ public final class MainActivity extends Activity {
      * the finger moves from the moment it takes the gesture, and the panel's finger moves with
      * it (PanelView.backStart). One from the right edge (iOS has none there) and a back with
      * no gesture (the button: onBackInvoked alone, or from Android 16 a gesture of no edge) go
-     * through backWithoutGesture: Home, or with no iOS on the panel, out of the app.
+     * through backWithoutGesture: Home, or with no iOS on the panel, out of the app. In app mode
+     * every back does, from either edge.
      */
     @android.annotation.TargetApi(34)
     private void followBackGestures() {
@@ -542,8 +559,8 @@ public final class MainActivity extends Activity {
 
                     @Override
                     public void onBackStarted(BackEvent e) {
-                        // The left edge alone is iOS's; macOS uses Android back directly.
-                        fromLeft = !mac && e.getSwipeEdge() == BackEvent.EDGE_LEFT;
+                        // The left edge alone is iOS's; macOS and app mode use Android back directly.
+                        fromLeft = !mac && !appMode(Device.current(MainActivity.this)) && e.getSwipeEdge() == BackEvent.EDGE_LEFT;
                         float[] at = inPanel(e);
                         following = fromLeft && panel.backStart(at[0], at[1]);
                     }

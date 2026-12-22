@@ -126,7 +126,7 @@ them.
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
 | `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. |
-| `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names. |
+| `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names. In app mode, inserts `ipa-back.dylib` into the app. |
 | `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. |
 | `kernel/trap.cpp` | Retries a syscall that got EFAULT on a missing cache page. |
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. |
@@ -134,9 +134,9 @@ them.
 | `tools/fwprep/cache.go` | `cache -cpu-only`: only the code rewrites for the phone's CPU. Before the boot job adds new code patches, fetches their bytes from the lazy store (`lazypatch.go`). |
 | `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs; SpringBoard's job runs ipa-board (`board.go`). In every mode, no Siri speech models (`siri.go`). |
 | `tools/fwprep/with-apfs.sh` | Applies `go-apfs-locate.patch` too, for `fwprep index`. |
-| `scripts/build-apk.sh` | Packs `ipa-launch`, `ipa-register.dylib` and `IPABoard.app`; renames the package to `APP_ID`. |
+| `scripts/build-apk.sh` | Packs `ipa-launch`, `ipa-register.dylib`, `ipa-back.dylib` and `IPABoard.app`; renames the package to `APP_ID`. |
 | `guest/installer/entitlements.plist` | Lets `idroid-installd` read an app's records from installd and register them with Launch Services. |
-| `app/.../MainActivity.java` | App mode keeps Android's bars; back opens the home screen. Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). |
+| `app/.../MainActivity.java` | App mode keeps Android's bars; back goes back in the iOS app, then to the home screen (`AppBack.java`). Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). |
 | `app/.../Device.java` | App mode: iOS's screen is the space between the bars. |
 | `app/.../PhoneDisplay.java` | Screens between the bars, down to 16:9. |
 | `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`. |
@@ -150,7 +150,7 @@ them.
 | `app/.../IpaPayload.java` | Its plist reader is open to `IpaApps.java`. |
 | `app/.../InstallActivity.java` | Hands the picked or shared IPA files to `HomeActivity`. |
 | `app/.../Installer.java` | Shows `InstallDialog`; records each payload's size and stops a cancelled job. |
-| `app/.../PanelView.java` | In app mode the start screen fades 0.3 s after ipa-board's ready signal when the app's picture came before it. |
+| `app/.../PanelView.java` | In app mode the start screen fades 0.3 s after ipa-board's ready signal when the app's picture came before it, and both edges are Android's back gesture along their whole length. |
 | `app/.../BatteryLink.java`, `CameraLink.java`, `VideoDecoderLink.java` | Read their sockets through `SocketInput.java`, so a connection iOS resets does not abort a debuggable build. |
 | `app/.../UpdateSite.java` | The update check asks for IpaEngine's releases on GitHub. |
 | `app/.../BackgroundService.java` | The running notification has a Stop button (`StopRuntime.java`): it ends iOS, the lazy store and the app. |

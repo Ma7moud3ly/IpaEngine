@@ -531,11 +531,12 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * Android along its whole length: a back from it is iOS's Home (MainActivity), which a strip
      * of the edge where it did nothing would make hard to find. That costs the few swipes iOS
      * apps take from the right edge (Safari's forward): they reached iOS in that strip alone
-     * before, and reach it nowhere on the edge now.
+     * before, and reach it nowhere on the edge now. In app mode nothing is excluded: both edges
+     * are Android's back, which goes to the app first (AppBack).
      */
     @android.annotation.TargetApi(29)
     private void updateGestureExclusion(int width, int height) {
-        if (!showsIos()) {
+        if (wholeEdgesBack || !showsIos()) {
             if (exclusionActive || exclusionWidth != 0) {
                 exclusionActive = false;
                 exclusionWidth = exclusionHeight = 0;
@@ -1806,12 +1807,23 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     // swipe as it happens (MainActivity passes on the system's progress), so the page follows
     // the finger. A back with no gesture to follow (the button) does nothing.
 
+    private boolean wholeEdgesBack;
+
+    /** App mode: Android has both edges along their whole length for its back gesture. */
+    void setWholeEdgesBack(boolean on) {
+        wholeEdgesBack = on;
+        if (Build.VERSION.SDK_INT >= 29) updateGestureExclusion(getWidth(), getHeight());
+    }
+
     /** A finger slot held by the back swipe, not by a pointer. */
     private static final int SYNTHETIC = -2;
     /** Where a committed back's finger leaves the glass, at least: past iOS's halfway. */
     private static final float BACK_COMMIT_X = 0.6f;
     private static final int BACK_END_STEPS = 4;
     private static final long BACK_END_STEP_MS = 12;
+    private static final int BACK_SWIPE_STEPS = 12;
+    private static final long BACK_SWIPE_STEP_MS = 16;
+    private static final float BACK_SWIPE_X = 0.75f;
     private int backFinger = -1;       // main thread: the slot of the swipe under way
     private boolean backEnding;        // main thread: it is moving to its end
     private float backX, backY;        // where it is on the panel, 0..1
@@ -1882,6 +1894,26 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                     backFinger = -1;
                 }
             }, s * BACK_END_STEP_MS);
+        }
+    }
+
+    /** iOS's back swipe with no gesture to follow: in from the middle of the left edge. */
+    void backSwipe() {
+        if (backFinger >= 0 || !backStart(screen.left, screen.centerY()) || !backHeld()) return;
+        backEnding = true;
+        final int f = backFinger;
+        for (int s = 1; s <= BACK_SWIPE_STEPS; ++s) {
+            final int step = s;
+            postDelayed(() -> {
+                if (backFinger != f || !backHeld()) return;
+                backX = BACK_SWIPE_X * step / BACK_SWIPE_STEPS;
+                sendBackTouch(f, PanelLink.MOVE, backX, backY);
+                if (step == BACK_SWIPE_STEPS) {
+                    sendBackTouch(f, PanelLink.UP, backX, backY);
+                    pointerOfFinger[f] = -1;
+                    backFinger = -1;
+                }
+            }, s * BACK_SWIPE_STEP_MS);
         }
     }
 

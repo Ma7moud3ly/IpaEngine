@@ -24,6 +24,7 @@ import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
 
 import java.util.List;
 
@@ -56,6 +57,7 @@ public final class HomeActivity extends Activity {
             return;
         }
         if (openPinned(getIntent())) return;
+        if (Build.VERSION.SDK_INT >= 33) takeBack();
         look = look();
         ui = new Ui(this);
         LinearLayout root = new LinearLayout(this);
@@ -101,6 +103,23 @@ public final class HomeActivity extends Activity {
             requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
         if (saved == null) install(getIntent());
         UpdateCheck.onLaunch(this);  // a newer release on GitHub: offered in a dialog
+    }
+
+    @android.annotation.TargetApi(33)
+    private void takeBack() {
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                this::leave);
+    }
+
+    /** Back before Android 13. */
+    @Override
+    public void onBackPressed() {
+        leave();
+    }
+
+    /** Back leaves IpaEngine: the iOS app's screen can be behind this one, and is not to show. */
+    private void leave() {
+        moveTaskToBack(true);
     }
 
     @Override

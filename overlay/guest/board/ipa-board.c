@@ -4,7 +4,10 @@
 // names, shows it full screen and brings it to the foreground: FrontBoard launches the app.
 // When the app ends it is launched again, up to kMaxFails short runs in a row.
 // A byte in the FIFO /private/var/idroid/app-open says that app-mode names another app: it ends
-// the app that runs and launches that one.
+// the app that runs and launches that one. The byte 'B' there is Android's back: ipa-board asks
+// ipa-back.dylib in the app for it and writes the answer into the FIFO app-back beside it.
+// It runs iOS's keyboard arbiter, which apps ask for the on-screen keyboard, and gives the app
+// the keys (startKeyboard, updateFocus).
 // No Home Screen, Lock Screen, wallpaper or widgets. It logs to /private/var/tmp/ipa-board.log.
 // After an uninstall (the Android app writes /private/var/idroid/ls-rebuild) it rebuilds
 // Launch Services' database, which then drops the deleted app.
@@ -32,6 +35,8 @@ extern int close(int fd);
 extern int vsnprintf(char *buf, size_t n, const char *fmt, __builtin_va_list ap);
 extern int gettimeofday(void *tv, void *tz);
 extern unsigned notify_post(const char *name);
+extern unsigned notify_register_dispatch(const char *name, int *token, void *queue, void *handler);
+extern char _dispatch_main_q[];
 extern int unlink(const char *path);
 extern int mkfifo(const char *path, unsigned short mode);
 extern int pthread_create(void **thread, const void *attr, void *(*start)(void *), void *arg);
@@ -41,12 +46,14 @@ extern int pthread_create(void **thread, const void *attr, void *(*start)(void *
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_RDWR 2
+#define O_NONBLOCK 0x4
 #define O_APPEND 0x8
 #define O_CREAT 0x200
 
 static const char kConfig[] = "/private/var/idroid/app-mode";
 static const char kLog[] = "/private/var/tmp/ipa-board.log";
 static const char kOpen[] = "/private/var/idroid/app-open";
+static const char kBack[] = "/private/var/idroid/app-back";
 static const char kRebuild[] = "/private/var/idroid/ls-rebuild";
 
 static id (*getClass)(const char *);
@@ -253,8 +260,48 @@ static void openOther(void *arg) {
   if (!onMain(kCloseMs, closeTimeout, g_closing)) openNext();
 }
 
-// Reads kOpen: each byte is an open. On its own thread. The Android app sees by the FIFO having
-// a reader that ipa-board takes opens.
+// Android's back. All on the main queue. The app has kBackMs to answer; one that does not
+// has nothing to go back to.
+enum { kBackMs = 1200 };
+static long g_back, g_backs;  // the back that waits for the app, or 0; the backs so far
+
+// 'D': the app took it; 'S': it wants iOS's back swipe; 'N': it shows its first screen.
+static void answerBack(char answer) {
+  if (!g_back) return;
+  g_back = 0;
+  int fd = open(kBack, O_WRONLY | O_NONBLOCK);  // the Android app reads it while it waits
+  if (fd < 0) return;
+  write(fd, &answer, 1);
+  close(fd);
+}
+
+static void backTimeout(void *arg) {
+  if (g_back != (long)arg) return;
+  blog("the app did not answer a back");
+  answerBack('N');
+}
+
+static void goBack(void *arg) {
+  (void)arg;
+  g_back = ++g_backs;
+  if (!g_scene || g_waiting || g_relaunching || !g_ready) {
+    answerBack('N');
+    return;
+  }
+  notify_post("ma7moud3ly.ipaengine.back");
+  if (!onMain(kBackMs, backTimeout, (void *)g_back)) answerBack('N');
+}
+
+static void watchBacks(void) {
+  int token;
+  mkfifo(kBack, 0666);
+  notify_register_dispatch("ma7moud3ly.ipaengine.back.done", &token, _dispatch_main_q, ^(int t) { (void)t, answerBack('D'); });
+  notify_register_dispatch("ma7moud3ly.ipaengine.back.swipe", &token, _dispatch_main_q, ^(int t) { (void)t, answerBack('S'); });
+  notify_register_dispatch("ma7moud3ly.ipaengine.back.none", &token, _dispatch_main_q, ^(int t) { (void)t, answerBack('N'); });
+}
+
+// Reads kOpen: 'B' is a back, any other byte an open. On its own thread. The Android app sees by
+// the FIFO having a reader that ipa-board takes opens.
 static void *watchOpens(void *arg) {
   (void)arg;
   mkfifo(kOpen, 0666);
@@ -264,7 +311,9 @@ static void *watchOpens(void *arg) {
     return 0;
   }
   char buf[16];
-  while (read(fd, buf, sizeof buf) > 0) onMain(0, openOther, 0);
+  ssize_t n;
+  while ((n = read(fd, buf, sizeof buf)) > 0)
+    for (ssize_t i = 0; i < n; i++) onMain(0, buf[i] == 'B' ? goBack : openOther, 0);
   blog("no more opens");
   close(fd);
   return 0;
@@ -308,13 +357,133 @@ static void watchProcesses(void) {
   if (can(manager, "addObserver:")) M1(void, manager, "addObserver:", id, observer);
 }
 
+// Gives the app the keyboard's focus once its scene has content: backboardd's rule sends keys to
+// the app's process and the scene of that name, and the keyboard arbiter looks for the scene in
+// the same chain. Then selects that target, as ClarityBoard does. Made again when the scene's
+// process or content changes. arg: unused.
+static id g_focus;
+static void updateFocus(void *arg) {
+  (void)arg;
+  id manager = M0(id, getClass("BKSHIDEventDeliveryManager"), "sharedInstance");
+  if (!can(manager, "deferEventsMatchingPredicate:toTarget:withReason:")) return;
+  id transaction = M1(id, manager, "transactionAssertionWithReason:", id, str("ipa-board"));
+  if (g_focus) {
+    M0(void, g_focus, "invalidate");
+    M0(void, g_focus, "release");
+    g_focus = 0;
+  }
+  id target = 0;
+  if (g_scene && M0(BOOL, g_scene, "isValid") && M0(long, g_scene, "contentState") == kContentReady) {
+    id process = M0(id, M0(id, g_scene, "clientHandle"), "processHandle");
+    int pid = process ? M0(int, process, "pid") : 0;
+    id name = M0(id, M0(id, g_scene, "identityToken"), "stringRepresentation");
+    id token = name ? M1(id, getClass("BKSHIDEventDeferringToken"), "tokenForString:", id, name) : 0;
+    if (pid > 0 && token) {
+      target = M2(id, M0(id, getClass("BKSHIDEventDeferringTarget"), "alloc"), "initWithPID:token:", int, pid, id, token);
+      id predicate = make("BKSMutableHIDEventDeferringPredicate");
+      g_focus = ((id(*)(id, SEL, id, id, id))msgSend)(manager, selector("deferEventsMatchingPredicate:toTarget:withReason:"),
+                                                      predicate, target, str("the app"));
+      if (g_focus) M0(id, g_focus, "retain");
+      M0(void, predicate, "release");
+      blog("keys go to pid %d, scene %s: %s", pid, M0(const char *, name, "UTF8String"), g_focus ? "yes" : "no");
+    }
+  }
+  M0(void, transaction, "invalidate");
+
+  static const char kSelect[] = "changeSelectionPath:target:basis:ignoreModalities:";
+  if (g_focus && can(manager, kSelect)) {
+    id selection = M1(id, getClass("BKSHIDEventDeferringSelectionTarget"), "build:", id,
+                      (id)^(id b) { M1(void, b, "setTarget:", id, target); });
+    ((void(*)(id, SEL, id, id, id, BOOL))msgSend)(
+        manager, selector(kSelect), M0(id, getClass("BKSHIDEventDeferringSelectionPathIdentifier"), "everySelectionPath"),
+        selection, M0(id, getClass("BKSHIDEventDeferringChangeBasis"), "ruleOriginatorBasis"), 1);
+  }
+  if (target) M0(void, target, "release");
+}
+
+// FBSceneObserver, of the app's scene.
+static void sceneContentStateDidChange(id self, SEL cmd, id scene) {
+  (void)self, (void)cmd, (void)scene;
+  onMain(0, updateFocus, 0);
+}
+
+static void clientDidConnect(id self, SEL cmd, id scene, id client) {
+  (void)self, (void)cmd, (void)scene, (void)client;
+  onMain(0, updateFocus, 0);
+}
+
+static id sceneObserver(void) {
+  static id observer;  // kept: a scene need not retain it
+  if (observer) return observer;
+  Class cls = allocateClassPair(getClass("NSObject"), "IPABoardSceneObserver", 0);
+  if (!cls) return 0;
+  addMethod(cls, selector("sceneContentStateDidChange:"), (void *)sceneContentStateDidChange, "v@:@");
+  addMethod(cls, selector("scene:clientDidConnect:"), (void *)clientDidConnect, "v@:@@");
+  registerClassPair(cls);
+  return observer = make("IPABoardSceneObserver");
+}
+
+// A copy of the default predicate `which` for keys and the like from `senders`, with one kind of
+// event (IOHIDEventType) added to it or taken out.
+static id predicateFor(const char *which, id senders, unsigned type, int add) {
+  id predicate = M0(id, getClass("BKSMutableHIDEventDiscreteDispatchingPredicate"), which);
+  id kinds = M0(id, M0(id, predicate, "descriptors"), "mutableCopy");
+  id kind = M1(id, getClass("BKSHIDEventDescriptor"), "descriptorWithEventType:", unsigned, type);
+  if (add) M1(void, kinds, "addObject:", id, kind);
+  else M1(void, kinds, "removeObject:", id, kind);
+  M1(void, predicate, "setDescriptors:", id, kinds);
+  M0(void, kinds, "release");
+  M1(void, predicate, "setSenderDescriptors:", id, senders);
+  return predicate;
+}
+
+// As ClarityBoard: orientation and the system's own events go to this process, all other keys to
+// where the keyboard's focus is (updateFocus). Then the keyboard arbiter, which runs in
+// InputUI: this launches InputUI. Apps wait for its answers before they show the keyboard.
+enum { kOrientationEvent = 10, kDigitizerEvent = 11 };
+static void startKeyboard(void) {
+  static const char kRules[] = "dispatchDiscreteEventsForReason:withRules:";
+  id manager = M0(id, getClass("BKSHIDEventDeliveryManager"), "sharedInstance");
+  Class rule = getClass("BKSHIDEventDiscreteDispatchingRule"), target = getClass("BKSHIDEventDispatchingTarget");
+  Class sender = getClass("BKSHIDEventSenderDescriptor"), display = getClass("BKSHIDEventDisplay");
+  if (can(manager, kRules) && rule && target && sender && display) {
+    id senders = M0(id, getClass("NSMutableSet"), "set");
+    static const char *const kDisplays[] = {"builtinDisplay", "nullDisplay"};
+    for (int i = 0; i < 2; i++) {
+      id of = M0(id, display, kDisplays[i]);
+      id one = M1(id, sender, "build:", id, (id)^(id b) { M1(void, b, "setAssociatedDisplay:", id, of); });
+      if (one) M1(void, senders, "addObject:", id, one);
+    }
+    static const char kRule[] = "ruleForDispatchingDiscreteEventsMatchingPredicate:toTarget:";
+    id rules = M0(id, getClass("NSMutableArray"), "array");
+    id system = M2(id, rule, kRule, id, predicateFor("defaultSystemPredicate", senders, kOrientationEvent, 1),
+                   id, M0(id, target, "systemTarget"));
+    id keys = M2(id, rule, kRule, id, predicateFor("defaultFocusPredicate", senders, kDigitizerEvent, 0),
+                 id, M0(id, target, "keyboardFocusTarget"));
+    if (system) M1(void, rules, "addObject:", id, system);
+    if (keys) M1(void, rules, "addObject:", id, keys);
+    static id assertion;  // kept: the rules last as long as it does
+    assertion = M2(id, manager, kRules, id, str("ipa-board"), id, rules);
+    if (assertion) M0(id, assertion, "retain");
+  }
+
+  dlopen("/System/Library/PrivateFrameworks/KeyboardArbiter.framework/KeyboardArbiter", RTLD_NOW);
+  static const char kLaunch[] = "launchAdvisorWithOmniscientDelegate:sceneDelegate:";
+  id host = getClass("_UIKeyboardArbiterHost");
+  if (!can(host, kLaunch)) return;
+  id arbiter = M2(id, host, kLaunch, id, 0, id, 0);
+  blog("keyboard arbiter %p", arbiter);
+}
+
 // Takes the ended app's scene off the display. Its next run gets a new one.
 static void dropScene(void) {
   if (!g_scene) return;
+  M1(void, g_scene, "removeObserver:", id, sceneObserver());
   M1(void, g_binder, "removeScene:", id, g_scene);
   if (M0(BOOL, g_scene, "isValid")) M0(void, g_scene, "invalidate");
   M0(void, g_scene, "release");
   g_scene = 0;
+  updateFocus(0);
 }
 
 // Creates the app's scene in workspace dev.ipa.board, adds it to a root binder (a root window
@@ -362,6 +531,7 @@ static void showApp(void) {
     return;
   }
   M0(id, g_scene, "retain");
+  if (sceneObserver()) M1(void, g_scene, "addObserver:", id, sceneObserver());
 
   if (!g_binder)
     g_binder = M2(id, M0(id, getClass("UIRootWindowScenePresentationBinder"), "alloc"),
@@ -420,12 +590,14 @@ static BOOL didFinishLaunching(id self, SEL cmd, id app, id options) {
   id shell = M0(id, getClass("FBSystemShell"), "sharedInstance");
   if (can(shell, "readyForInteraction")) M0(void, shell, "readyForInteraction");
   blog("ready");
+  startKeyboard();
   int marker = open(kRebuild, O_RDONLY);
   if (marker >= 0) {
     close(marker);
     void *thread;
     if (pthread_create(&thread, 0, rebuildApps, 0) != 0) blog("no thread for the rebuild");
   }
+  watchBacks();
   void *opens;
   if (pthread_create(&opens, 0, watchOpens, 0) != 0) blog("no thread for opens");
   // "-": no app chosen yet (IpaApps.NONE); iOS runs to install one.

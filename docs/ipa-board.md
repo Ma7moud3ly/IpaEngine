@@ -16,6 +16,8 @@ ipa-board reads the FIFO `/private/var/idroid/app-open`. At a byte it reads app-
 that names another app, it ends the one that runs (`FBApplicationProcess killForReason:`),
 waits up to 3 s for it to be gone, and launches the other with a new scene. iOS keeps running.
 
+The byte `B` in that FIFO is Android's back; see [Back](#back).
+
 When the app ends by itself, ipa-board launches it again after 1 s, with a new scene. After 5 runs in a
 row that each ended within 60 s it stops trying. `/private/var/tmp/ipa-board.log` has each end
 with FrontBoard's reason.
@@ -23,6 +25,53 @@ with FrontBoard's reason.
 ipa-board posts `com.apple.springboard.finishedstartup`, which takes the Android app's start
 screen away, when the app's scene has content (`FBScene contentState`), 30 s after the app's
 launch if it has none by then, or when it stops trying. It posts it once for each app opened.
+
+## Back
+
+In app mode, a back from either edge or the back button goes to the iOS app first:
+
+1. `AppBack.java` writes `B` into `app-open` and waits for the answer in the FIFO
+   `/private/var/idroid/app-back`.
+2. ipa-board posts the notification `ma7moud3ly.ipaengine.back`.
+3. `ipa-back.dylib`, which ikernel inserts into the app's own process, goes back one step and
+   posts the answer. If none comes in 1.2 s, ipa-board answers `N`.
+
+| Answer | Meaning | Android |
+|---|---|---|
+| `D` | The app went back | does nothing |
+| `S` | The app takes iOS's back swipe | swipes in from the left edge |
+| `N` | The app shows its first screen, or did not answer | opens IpaEngine's app list |
+
+A step is the first of these that applies:
+
+- close the keyboard;
+- press an alert's Cancel button (an alert without one stays);
+- go back a page in a web view that allows back swipes;
+- Flutter: `popRoute`; the app calls `SystemNavigator.pop` when it has no route to pop;
+- Compose Multiplatform: its back gesture, while the app handles back (`S`);
+- end a search, or pop a navigation controller (UIKit and SwiftUI);
+- dismiss a sheet or a full-screen view, unless the app does not allow it;
+- go back a page in any other web view.
+
+A back that reaches a busy app more than 1 s late is dropped. On IpaEngine's app list, back leaves
+IpaEngine.
+
+Screens an app draws with its own navigation, such as a JavaScript one, count as the first
+screen.
+
+## Keyboard
+
+The app draws iOS's on-screen keyboard in its own process, once UIKit's keyboard arbiter says the
+app has the keyboard's focus. The arbiter runs in `/Applications/InputUI.app`.
+
+- `startKeyboard` runs once at ipa-board's start. It sends orientation and system events to
+  ipa-board and the other keys to the keyboard's focus
+  (`BKSHIDEventDeliveryManager dispatchDiscreteEventsForReason:withRules:`), and starts InputUI
+  through `_UIKeyboardArbiterHost launchAdvisorWithOmniscientDelegate:sceneDelegate:`.
+- `updateFocus` runs when the scene's process connects or its content changes. Once the scene has
+  content, it makes a deferring rule to the app's pid and the token of the scene's name
+  (`identityToken stringRepresentation`), and selects it with
+  `changeSelectionPath:target:basis:ignoreModalities:`. The arbiter finds the app by that name.
 
 ## Why
 
@@ -128,5 +177,9 @@ the foreground again 1.1 s later and took touches.
 Switching to another app through `app-open` works on the Poco: the other app is usually on
 the screen 2 to 3 s after the tap (about 50 s when iOS restarted), and takes touches. Some starts
 take 7 s or more, mostly soon after iOS has started.
+
+iOS's on-screen keyboard works on the Poco: typing, suggestions and autocorrect. The first time it
+opens after iOS starts, keys can take several seconds to show, and a back in that time opens
+IpaEngine's app list.
 
 Next: milestone 3's open requests.

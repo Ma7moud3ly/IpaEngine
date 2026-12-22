@@ -311,6 +311,14 @@ void reset_watch_slot(int slot) {
 // Where iOS has the apps that are installed, its own and others', each with its extensions.
 constexpr char kAppsDir[] = "/var/containers/Bundle/Application/";
 
+// Whether this is an installed app's own program (<UUID>/Name.app/Name), not an extension's.
+bool app_executable(std::string_view path) {
+  const size_t dir = path.find(kAppsDir);
+  if (dir == path.npos) return false;
+  const size_t app = path.find(".app/", dir);
+  return app != path.npos && path.find('/', app + 5) == path.npos;
+}
+
 // Whether the Sandbox policy lets this process make another one (XNU asks it in fork1(), for
 // fork() and for posix_spawn()). The profile of apps does not. They rely on it: many call fork()
 // to see whether it fails, and a child that was made all the same cannot use the frameworks of its
@@ -559,6 +567,15 @@ int guest_env(const char* gpath, const char** out) {
     char host[path::kMax];
     if (path::resolve("/usr/libexec/idroid-sensors.dylib", true, host) == 0 && access(host, R_OK) == 0)
       out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-sensors.dylib";
+  }
+  // App mode: Android's back inside the app (guest/board/ipa-back.c), in the app's own process.
+  if (identity::phone() && app_executable(gpath)) {
+    for (int i = 0; i < n; ++i)
+      if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
+    char host[path::kMax];
+    if (path::resolve("/private/var/idroid/app-mode", true, host) == 0 && access(host, R_OK) == 0 &&
+        path::resolve("/usr/libexec/ipa-back.dylib", true, host) == 0 && access(host, R_OK) == 0)
+      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/ipa-back.dylib";
   }
   return n;
 }
