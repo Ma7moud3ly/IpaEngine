@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Written by tools/brand/gen_icon.py: the launcher icon, in its colours. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="18"
+        android:translateY="17.7188"
+        android:scaleX="0.0703125"
+        android:scaleY="0.0703125">
+        <path android:pathData="M451,338C415,306 370,296 326,302C258,312 221,378 221,474C221,592 262,690 322,724C364,746 414,738 451,714Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="221" android:startY="296" android:endX="451" android:endY="870" android:startColor="#C8E85A" android:endColor="#8CC63F" /></aapt:attr></path>
+        <path android:pathData="M341,760H341A36,36 0 0 1 377,796V834A36,36 0 0 1 341,870H341A36,36 0 0 1 305,834V796A36,36 0 0 1 341,760Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="221" android:startY="296" android:endX="451" android:endY="870" android:startColor="#C8E85A" android:endColor="#8CC63F" /></aapt:attr></path>
+        <path android:strokeColor="#6B4A2E" android:strokeWidth="18" android:strokeLineCap="round" android:pathData="M447,336C447,300 440,272 426,248" />
+        <path android:fillColor="#E6F5A8" android:pathData="M430,262C392,230 344,226 310,246C340,286 392,292 430,262Z" />
+        <path android:pathData="M477,227A230,175 0 0 1 707,402H477Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="162" android:endX="0" android:endY="870" android:startColor="#45E08A" android:endColor="#34C470" /></aapt:attr></path>
+        <path android:pathData="M477,426H707V640A96,96 0 0 1 611,736H477Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="162" android:endX="0" android:endY="870" android:startColor="#45E08A" android:endColor="#34C470" /></aapt:attr></path>
+        <path android:pathData="M767,426H767A36,36 0 0 1 803,462V620A36,36 0 0 1 767,656H767A36,36 0 0 1 731,620V462A36,36 0 0 1 767,426Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="162" android:endX="0" android:endY="870" android:startColor="#45E08A" android:endColor="#34C470" /></aapt:attr></path>
+        <path android:pathData="M587,760H587A36,36 0 0 1 623,796V834A36,36 0 0 1 587,870H587A36,36 0 0 1 551,834V796A36,36 0 0 1 587,760Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="162" android:endX="0" android:endY="870" android:startColor="#45E08A" android:endColor="#34C470" /></aapt:attr></path>
+        <path android:strokeColor="#45E08A" android:strokeWidth="20" android:strokeLineCap="round" android:pathData="M577,244L624,162" />
+        <path android:fillColor="#FFFFFF" android:pathData="M561,322A21,21 0 1 0 603,322A21,21 0 1 0 561,322Z" />
+    </group>
+</vector>

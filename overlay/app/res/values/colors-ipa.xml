@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Written by tools/brand/gen_icon.py. -->
+<resources>
+    <color name="ipa_icon_background">#FFFFFF</color>
+</resources>

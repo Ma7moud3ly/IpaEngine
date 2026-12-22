@@ -1,4 +1,4 @@
-"""Fills holes of IPA Runtime's slim root that iOS hit, from the full root's archive.
+"""Fills holes of IpaEngine's slim root that iOS hit, from the full root's archive.
 
 Reads files/ikernel.log on the connected phone, takes the addresses of guest crashes (pc
 and fault) that lie in the dyld shared cache, and copies the BLOCK of the cache file around
@@ -19,7 +19,7 @@ An address that crashes again after its block was filled is reported: not a hole
 """
 import argparse, json, mmap, os, re, struct, subprocess, sys, tarfile, tempfile, time
 
-PKG = "ma7moud3ly.ipa.runtime"
+PKG = "ma7moud3ly.ipaengine"
 DYLD = "root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld"
 PATHLOG = re.compile(r"^path .* -> /data/(?:data|user/0)/dev\.ipa\.runtime/files/(root/.+)$", re.M)
 NOEXEC = re.compile(r"cannot load (\S.*?): errno 8")

@@ -20,7 +20,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v34\n"
+const launchdPruneVersion = "p1-2-v34-ipa1\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -257,6 +257,11 @@ var launchdDisabledLabels = []string{
 	"com.apple.contacts.postersyncd",
 	"com.apple.contacts.donation-agent",
 	"com.apple.assetsd.nebulad",
+	// Unified Asset Framework subscriptions: dictation's recognizer
+	// (com.apple.siri.embeddedspeech) subscribes through it to Siri's speech models, which
+	// mobileassetd then downloads (about 700 MB). removeSiriAssets (siri.go) deletes the
+	// ones already there.
+	"com.apple.assetsubscriptiond",
 }
 
 // iOS 和 iPadOS 按需启动账户相关服务，手表仍沿用原有的禁用策略。
@@ -670,7 +675,7 @@ func pruneLaunchdCache(root string) error {
 
 	pruneLaunchdDocWith(doc, watch, appCryptex)
 	if appMode(root) {
-		pruneAppMode(doc)
+		pruneAppMode(doc, ipaBoard(root))
 	}
 	if jobs, ok := doc["LaunchDaemons"].(map[string]any); origErr == nil && !watch && (!ok || !hasNativeJobs(jobs)) {
 		return fmt.Errorf("launchd.plist.orig has no usable LaunchDaemons after pruning; restore the matching firmware's original and retry")
@@ -711,6 +716,9 @@ const appModePruneVersion = "app-v3\n"
 // appModeStamp is what app mode adds to .launchd.pruned: turning app mode on or off prunes
 // again from .orig.
 func appModeStamp(root string) string {
+	if ipaBoard(root) {
+		return appModePruneVersion + "board\n"
+	}
 	if appMode(root) {
 		return appModePruneVersion
 	}
@@ -732,8 +740,8 @@ var appModeDisabledLabels = []string{
 	"com.apple.safetyalertsd",
 	"com.apple.bookassetd",
 	"com.apple.photoanalysisd",
-	// Siri: its asset subscriptions download its speech models (about 700 MB). Dictation
-	// (corespeechd, localspeechrecognition) and com.apple.siriactionsd stay.
+	// Siri. Its speech models are never downloaded (com.apple.assetsubscriptiond is off in
+	// every mode). com.apple.siriactionsd stays.
 	"com.apple.assistantd",
 	"com.apple.assistant_service",
 	"com.apple.assistant_cdmd",
@@ -755,8 +763,9 @@ var appModeKeptExtensions = map[string]bool{
 
 // pruneAppMode takes out of a pruned cache what the Home Screen alone uses: the daemons in
 // appModeDisabledLabels and the widget and poster (wallpaper) extensions. The Home Screen
-// then has no widgets and no wallpaper.
-func pruneAppMode(doc map[string]any) {
+// then has no widgets and no wallpaper. With board, SpringBoard's job runs ipa-board and
+// keeps only ipaBoardServices.
+func pruneAppMode(doc map[string]any, board bool) {
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
 		off := map[string]bool{}
 		for _, l := range appModeDisabledLabels {
@@ -764,8 +773,21 @@ func pruneAppMode(doc map[string]any) {
 		}
 		for key, rawJob := range lds {
 			job, _ := rawJob.(map[string]any)
-			if label, _ := job["Label"].(string); off[label] {
+			label, _ := job["Label"].(string)
+			if off[label] {
 				delete(lds, key)
+			} else if board && label == "com.apple.SpringBoard" {
+				job["ProgramArguments"] = []any{"/" + ipaBoardExe}
+				delete(job, "Program")
+				services := map[string]any{}
+				if all, ok := job["MachServices"].(map[string]any); ok {
+					for _, name := range ipaBoardServices {
+						if v, ok := all[name]; ok {
+							services[name] = v
+						}
+					}
+				}
+				job["MachServices"] = services
 			}
 		}
 	}
@@ -937,12 +959,13 @@ func ownJobsStamp(root string, st os.FileInfo) string {
 	_, dnsErr := os.Stat(filepath.Join(root, "usr/libexec/idroid-dns"))
 	_, locErr := os.Stat(filepath.Join(root, "usr/libexec/idroid-location"))
 	_, launchErr := os.Stat(filepath.Join(root, "usr/libexec/ipa-launch"))
+	board := ipaBoard(root)
 	var ino uint64
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
 		ino = sys.Ino
 	}
-	return fmt.Sprintf("%s dns=%t loc=%t launch=%t size=%d mtime=%d ino=%d\n",
-		ownJobsStampVersion, dnsErr == nil, locErr == nil, launchErr == nil, st.Size(), st.ModTime().UnixNano(), ino)
+	return fmt.Sprintf("%s dns=%t loc=%t launch=%t board=%t size=%d mtime=%d ino=%d\n",
+		ownJobsStampVersion, dnsErr == nil, locErr == nil, launchErr == nil, board, st.Size(), st.ModTime().UnixNano(), ino)
 }
 
 // ensureOwnJobs puts iDroid's daemons into /System/Library/xpc/launchd.plist where they are
@@ -1037,8 +1060,12 @@ func ownJobs(root string, lds map[string]any) bool {
 		delete(lds, locationJobKey)
 		changed = true
 	}
-	// The app-mode launcher (guest/applaunch), where the app has put it there.
+	// The app-mode launcher (guest/applaunch), where the app has put it there; not with
+	// ipa-board, which opens the app itself.
 	_, err = os.Stat(filepath.Join(root, "usr/libexec/ipa-launch"))
+	if err == nil && ipaBoard(root) {
+		err = os.ErrNotExist
+	}
 	if err == nil {
 		job := appLaunchJob()
 		changed = changed || !reflect.DeepEqual(lds[appLaunchJobKey], job)
@@ -1118,6 +1145,12 @@ func jobCmd(args []string) (result error) {
 	// of the tweaks there are now, and a boot must not go by the one of an earlier boot.
 	if err := syncTweakDaemons(*root, *packages && !isWatch(*root)); err != nil {
 		fmt.Fprintf(os.Stderr, "fwprep: cannot list the daemons tweaks ask for: %v\n", err)
+	}
+	if err := removeSiriAssets(*root); err != nil {
+		fmt.Fprintf(os.Stderr, "fwprep: cannot remove Siri's speech models: %v\n", err)
+	}
+	if err := syncIPABoardBundles(*root); err != nil {
+		fmt.Fprintf(os.Stderr, "fwprep: cannot set ipa-board's accessibility bundles: %v\n", err)
 	}
 	if !isWatch(*root) && *islandFill != "" {
 		if err := syncSpringBoardIslandFill(*root, *islandFill == "yes"); err != nil {

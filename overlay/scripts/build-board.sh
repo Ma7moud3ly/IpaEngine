@@ -1,8 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Builds app mode's system app (guest/board, arm64, no iOS SDK) into build/guest-board/ipa-board,
-# ad hoc signed as com.apple.springboard with the entitlements in $ENTITLEMENTS (default
+# Builds app mode's system app (guest/board, arm64, no iOS SDK) into the bundle
+# build/guest-board/IPABoard.app (ipa-board and Info.plist), ipa-board ad hoc signed as
+# com.apple.springboard with the entitlements in $ENTITLEMENTS (default
 # guest/board/entitlements.plist). Needs clang (the NDK's), ld64.lld and rcodesign
 # (tools/apk-builder), or Xcode on a Mac.
 set -eu
@@ -23,5 +24,7 @@ else
   "$LD" -arch arm64 -platform_version ios 15.0 27.0 -fixup_chains -o "$T" "$O/ipa-board.o" guest/board/libSystem.tbd
   rcodesign sign --binary-identifier com.apple.springboard --entitlements-xml-path "$ENT" "$T"
 fi
-mv "$T" "$O/ipa-board"
-ls -l "$O/ipa-board"
+mkdir -p "$O/IPABoard.app"
+cp guest/board/Info.plist "$O/IPABoard.app/Info.plist"
+mv "$T" "$O/IPABoard.app/ipa-board"
+ls -l "$O/IPABoard.app/ipa-board"

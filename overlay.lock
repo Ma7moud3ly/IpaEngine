@@ -1,9 +1,17 @@
 # Upstream files that overlay/ replaces, each with the upstream blob it was made from.
 # tools/overlay/sync.sh merges upstream changes into them and rewrites this file.
 base	4dd8a9ade0fcb81839612122e55c1730877cf5cc
+app/AndroidManifest.xml	75433e2c411c2316eda6084ce30b717c0ac1eaee
+app/res/drawable/ic_launcher_foreground.xml	5a3cf4bdf59ea793f14e25b74411875e5e31525a
+app/res/drawable/ic_launcher_monochrome.xml	b14861428f4afd4bc2e9f3a5e38c5d0b6dfca325
+app/res/drawable/ic_shortcut_settings.xml	30e6464f576359df78b40d6f366573eec4520180
+app/res/mipmap-anydpi-v26/ic_launcher.xml	003ac658050dce07980f4b47f6c602fc340a97ec
 CMakeLists.txt	8ea89544bc7c234f3ebf4de1b01c5d04cb0d0bd3
+app/src/dev/idroid/panel/BackgroundService.java	efb581bdb6782ae5a83616d76e5b7cbfea0b5e06
+app/src/dev/idroid/panel/BootAnimation.java	fee51f426b8ade0bbfa5ea45c6a84c3e7ae2075d
 app/src/dev/idroid/panel/Device.java	1399b1b136e64507831bad8111f8a3a0b5833f2b
 app/src/dev/idroid/panel/GuestFiles.java	4b0c3647b12bfe55da48d4619c996a16fddf68f1
+app/src/dev/idroid/panel/IpaPayload.java	054743d055c6d393dcd5fea6b6c9317036ddf5be
 app/src/dev/idroid/panel/Kernel.java	1028c254adb4e4187627620caa47da9944102291
 app/src/dev/idroid/panel/MainActivity.java	f5fa38f7a3c03988eeb3e50022074310a28ffbd1
 app/src/dev/idroid/panel/PhoneDisplay.java	83b2c693254fc0027a998fc3df4db11fa521b330
@@ -27,3 +35,5 @@ scripts/build-apk.sh	4f07637ddcf0cad4e9363ba95ca775c5444eed17
 tools/fwprep/cache.go	75cb4f757fc499cb2218dd06885b597f1842e27f
 tools/fwprep/launchd.go	e89b733402ed6a0d8cc4c444502e165f0e83afc4
 tools/fwprep/main.go	1ab6844f7e03ada07fdd5a449563080e5377c09e
+app/res/xml/shortcuts.xml	64819a340b3bf5e6265c9cced8b18ee90a7dab7b
+app/src/dev/idroid/panel/Installer.java	3d482aa3fbab676460556353b2a91c06c8a6f089

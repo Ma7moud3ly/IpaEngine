@@ -1,20 +1,157 @@
-# IPA Runtime
+<div align="center">
 
-Run an unencrypted `.ipa` on Android, built on [iDroid](https://github.com/tiann/idroid) (GPL-3.0).
+<img src="docs/images/logo.svg" width="128" alt="IpaEngine logo">
 
-## Files the app needs
+# IpaEngine
 
-- `all-files.txt`: every file the guest read while booting to the Home Screen and running the test app (`SIZE<TAB>PATH`, relative to the root).
-- `app-files.txt`: the files read after the Home Screen, plus the dyld shared cache.
-- `ikernel-path.log`: the raw `--log path` log they were made from.
+**Run iOS apps on Android. One tap, one app, about 2 GB.**
 
-## Runtime APK
+Import an `.ipa`, tap it, and it opens like any Android app.<br>
+**No full iOS. No emulator. No app farm. No TestFlight.** Just the parts of iOS your app uses, running natively on your own phone.
 
-The app is iDroid, untouched, as a submodule (`upstream/idroid`), with our files over it (`overlay/`). Package `ma7moud3ly.ipa.runtime`, named "IPA Runtime". It installs next to iDroid.
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](upstream/idroid/LICENSE)
+![Platform](https://img.shields.io/badge/platform-Android%20arm64-3DDC84?logo=android&logoColor=white)
+[![Based on iDroid](https://img.shields.io/badge/based%20on-iDroid%20v0.11.0-34C470)](https://github.com/tiann/iDroid)
+![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
-### Building the APK (Windows, Docker)
+</div>
 
-In Git Bash, from `ipa-runtime`:
+---
+
+## Contents
+
+- [The problem](#the-problem)
+- [What's different from iDroid](#whats-different-from-idroid)
+- [How IpaEngine works](#how-ipaengine-works)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Status](#status)
+- [Structure](#structure)
+- [Building](#building)
+- [Documentation](#documentation)
+- [Credits and license](#credits-and-license)
+
+---
+
+## The problem
+
+[iDroid](https://github.com/tiann/iDroid) runs unmodified iOS natively inside an ordinary Android app. But it runs
+*all* of iOS: the Home Screen, widgets, wallpapers, Siri and hundreds of background services. If all you want is one
+iOS app, you still pay for the whole phone:
+
+```
+iDroid:     download ~11 GB ─▶ unpack, 50 GB free ─▶ boot iOS ─▶ SpringBoard builds the Home Screen ─▶ tap the app ─▶ it opens
+IpaEngine:  install a nearly empty iOS ─▶ boot what the app needs, fetching parts on first use ─▶ the app opens
+```
+
+Most of those gigabytes are never read. On our test phone, booting iOS and running an app touched about 2 GB of a
+23 GB system. And most of the wait before an app starts is SpringBoard building a Home Screen nobody sees.
+
+## What's different from iDroid
+
+IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what runs on top of them.
+
+| | iDroid | IpaEngine |
+| --- | --- | --- |
+| **Free storage** | 50 GB | about 2 GB |
+| **iOS on the phone** | the whole system, unpacked before the first boot | only the parts iOS has used, fetched the first time it touches them |
+| **What starts** | all of iOS | your app and the services it needs |
+| **Time until the app starts** (iOS stopped) | 54.7 s, after SpringBoard | 20.5 s, with ipa-board |
+| **Siri's speech models** | downloaded in the background (~700 MB) | never downloaded |
+| **Languages** | all | English |
+| **Opening an app** | from the Home Screen inside iOS | from an Android app list, or its own Android home-screen shortcut |
+| **Kernel** | Linux 4.19+ (without pointer authentication) | Linux 4.14+ (without pointer authentication) |
+
+Storage and times are measured on a Poco X3 NFC (Snapdragon 732G, Adreno 618, Linux 4.14): 2.06 GB of app data after
+a fresh install and the first launch of a small SwiftUI app.
+
+## How IpaEngine works
+
+```mermaid
+flowchart LR
+    A["Android app<br/>app list · installer · shortcuts"] --> B["ikernel<br/>iDroid's stand-in for XNU"]
+    B --> C["ipa-board<br/>in SpringBoard's place"]
+    C --> D["Your iOS app"]
+    B -- "touches a missing part" --> E["Lazy store"]
+    E -- "fetches it once, keeps it" --> F["iOS files<br/>on the phone"]
+    F --> B
+```
+
+1. **Install a nearly empty iOS.** The phone gets every folder and file of iOS, but almost no contents: the missing
+   parts are holes in sparse files. Other languages are left out.
+2. **Fetch on first use.** When iOS reads or maps a part that is not there yet, `ikernel` pauses that thread and the
+   lazy store fetches the piece (16 KB to 256 KB, small files whole), writes it into the file, and iOS goes on. Each
+   part is fetched once and kept. While iOS boots, a profile recorded from real runs is fetched in the background, so
+   iOS rarely waits.
+3. **Start only what is needed.** Siri, the Home Screen's widgets and wallpapers, and the services that only
+   SpringBoard used are turned off.
+4. **Open the app straight away.** `ipa-board`, a small system app of our own, takes SpringBoard's place. It gives your
+   app its scene, its display and its touches, and opens it as soon as iOS is up. No Home Screen is built.
+5. **Wrap it in Android.** The Android app lists your iOS apps, installs and uninstalls them, pins shortcuts, and stops
+   iOS from its notification.
+
+The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md),
+[docs/ipa-board.md](docs/ipa-board.md) and [docs/fast-launch.md](docs/fast-launch.md).
+
+## Features
+
+- **Install an `.ipa`** with **Import IPA**, or share one to the app. A dialog shows each app's progress, and
+  **Cancel** stops an install that iOS has not started yet.
+- **Your iOS apps in an Android list.** Tap one to open it. Its menu pins it to the Android home screen or uninstalls
+  it, data included.
+- **Home-screen shortcuts** open straight into the app.
+- **Android's back gesture** brings you back to your app list.
+- **Stop iOS** from the notification when you are done, to save battery and memory.
+- **Settings:** light or dark theme, English or Arabic, battery optimization, stop iOS, and share logs.
+
+## Requirements
+
+| Requirement | Details |
+| --- | --- |
+| **Processor** | arm64 with LSE atomics |
+| **Kernel** | Linux 4.14+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (as iDroid). |
+| **Memory** | 6 GB RAM, as iDroid |
+| **Free storage** | about 2 GB, plus your apps |
+| **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 618 is tested. |
+| **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. |
+| **Firmware** | iOS 27.2.1 for iPhone 14 (Apple's software, under Apple's license) |
+
+## Status
+
+> **Work in progress.** There is no release APK yet. Today iOS is prepared on a computer and served to the phone
+> over USB (`adb reverse`); fetching it straight from Apple's servers is the next step.
+
+- [x] Lazy store: iOS fetched on first use, from a computer
+- [x] Background prefetch from a recorded profile
+- [x] `ipa-board` in SpringBoard's place
+- [x] Android app list, installer with progress and Cancel, uninstall, home-screen shortcuts
+- [ ] Lazy store from Apple's servers: no computer needed
+- [ ] First release APK
+
+Tested on:
+
+| Phone | Chip | Notes |
+| --- | --- | --- |
+| Poco X3 NFC (Android 12, Linux 4.14) | Snapdragon 732G, Adreno 618 | main test phone: ipa-board, lazy store, installer |
+| Galaxy S23 Ultra (Android 17) | Snapdragon 8 Gen 2 | lazy store, full Home Screen |
+
+## Structure
+
+```
+upstream/idroid/    iDroid v0.11.0, untouched (git submodule)
+overlay/            IpaEngine's files, laid over iDroid at build time (overlay.lock pins what they replace)
+  app/              the Android app: app list, installer, settings, lazy store client
+  kernel/           ikernel: faults and reads that wait for the lazy store
+  guest/board/      ipa-board, the system app in SpringBoard's place
+  guest/applaunch/  ipa-launch, which opens the app when SpringBoard runs
+  tools/fwprep/     firmware preparation: the store, IPSW ranges, Siri and app-mode jobs
+tools/              build (overlay/, apk-builder/), slim iOS (slim/), measurements (measure/), phone/, brand/
+docs/               design notes
+```
+
+## Building
+
+In Git Bash with Docker, from the repository's root:
 
 ```
 git submodule update --init
@@ -23,110 +160,28 @@ sh tools/overlay/prebuilt.sh prebuilt/v0.11.0/iDroid-v0.11.0.apk
 sh tools/overlay/build.sh
 ```
 
-- `prebuilt.sh` takes the Mac-built and GPU parts from the APK of the pinned iDroid release (now v0.11.0, from its GitHub release page) into `artifacts/`. Run it once for each release.
-- `build.sh` builds `out/ipa-runtime.apk`.
+`prebuilt.sh` takes the Mac-built and GPU parts from the APK of the pinned iDroid release, which you download from
+iDroid's GitHub releases page. `build.sh` builds `out/ipa-engine.apk`. Getting iOS onto the phone, the slim system
+and the measurement tools are in [docs/building.md](docs/building.md).
 
-[docs/overlay.md](docs/overlay.md) covers the layout, the overrides and moving to a new iDroid release (`tools/overlay/sync.sh`).
+## Documentation
 
-iDroid's GPU library runs on the Adreno 618 since v0.11.0 (its `16-bit-storage-buffer-access-leaves-the-floor-Adreno.patch`).
+| Document | What it covers |
+| --- | --- |
+| [docs/building.md](docs/building.md) | building the APK, the slim iOS system, app mode, `fwprep ranges` |
+| [docs/overlay.md](docs/overlay.md) | how the overlay sits on iDroid, every override, moving to a new iDroid release |
+| [docs/lazy-store.md](docs/lazy-store.md) | fetching iOS on first use: faults, reads, the store, profiles |
+| [docs/ipa-board.md](docs/ipa-board.md) | the system app in SpringBoard's place |
+| [docs/fast-launch.md](docs/fast-launch.md) | measuring and cutting the time until the app starts |
 
-### Slim iOS root (`tools/slim`)
+## Credits and license
 
-For phones without room for the full root (24 GB). Every folder, link and file is there, but only what iOS was measured to read (`tools/measure/pages.md`) holds data; the rest are holes. About 6.5 GB on the phone.
+IpaEngine is based on [iDroid](https://github.com/tiann/iDroid) by tiann and contributors, and like iDroid it is free
+software under the GNU GPL, version 3 or later ([LICENSE](upstream/idroid/LICENSE)). It is not made or endorsed by the
+iDroid project, Apple or Google.
 
-Build both binaries, in PowerShell from `tools\slim`:
+The logo's Android robot is reproduced or modified from work created and shared by Google and used according to terms
+described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
 
-```
-docker run --rm -v "${PWD}:/src" -w /src -e CGO_ENABLED=0 golang:1.26 sh -c "GOOS=windows GOARCH=amd64 go build -o slim.exe . && GOOS=linux GOARCH=arm64 go build -o slim ."
-```
-
-Pack on the PC, from the full root's archive:
-
-```
-.\slim.exe pack -tar D:\ipa-runtime\ios-27.2.1-iPhone14,7-system.tar -pages ..\measure\pages-watch-all.json,..\measure\pages-watch-dyld.json -o D:\ipa-runtime\ios-slim.tar
-```
-
-Options: `-block` (dyld cache granularity, default 1M), `-small` (unread files kept whole up to this size, default 64K), `-exec` (keep unread executables whole).
-
-Install into IPA Runtime on the connected phone (Git Bash): `sh tools/slim/install-slim.sh D:/ipa-runtime/ios-slim.tar`. It also rewrites the dyld cache for the phone's processor (`fwprep cache -cpu-only`) and makes the Data volume.
-
-A hole reads as zeros: iOS breaks if it needs a part that was not measured. Fetching those parts from Apple on demand is the next step.
-
-`tools/slim/fill_crashes.py` fills holes on the connected phone from the full archive while iOS runs: programs that cannot load, dyld cache blocks that crash, and (with `--pages` and `--log path` in `files/ikernel.args`) hole files iOS looks up. `--data` copies the cache's non-code parts, `--image REGEX` the code of matching cache images, `--files REGEX` matching files whole; `--watch` keeps going.
-
-To repack with what a phone has now (Git Bash), scan its root, then pack from the scan:
-
-```
-adb push tools/slim/slim /data/local/tmp/ipa-slim
-adb shell "run-as ma7moud3ly.ipa.runtime sh -c 'cp /data/local/tmp/ipa-slim files/ipa-slim && chmod 755 files/ipa-slim && files/ipa-slim scan -C files -o files/slim-data.json'"
-adb exec-out run-as ma7moud3ly.ipa.runtime cat files/slim-data.json > D:/ipa-runtime/slim-data.json
-tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages D:/ipa-runtime/slim-data.json -block 64K -o D:/ipa-runtime/ios-slim.tar
-```
-
-`slim scan` lists the data ranges of the root's files over 64K (SEEK_DATA/SEEK_HOLE), in the page measurements' format.
-
-#### App-mode root (app2)
-
-The smallest root that runs one app in app mode: about 4.06 GB of data. `tools/slim/recipes/app2-data.json` lists the byte ranges it keeps (a scan of a working phone), `app2-install.json` what making the Data volume reads. They hold no iOS data, only file names and ranges. Build it from your own full root's archive (Git Bash):
-
-```
-tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages tools/slim/recipes/app2-data.json,tools/slim/recipes/app2-install.json -block 64K -small 0 -o D:/ipa-runtime/ios-slim-app2.tar
-adb shell am force-stop ma7moud3ly.ipa.runtime
-adb shell run-as ma7moud3ly.ipa.runtime sh -c "'rm -rf files/root files/disks'"
-sh tools/slim/install-slim.sh D:/ipa-runtime/ios-slim-app2.tar
-```
-
-Then install the app and turn on app mode (below). Holes left can still crash some daemons; `fill_crashes.py` fills them.
-
-`tools/slim/keep_libs.py` lists the dyld cache by whole library instead (the libraries programs and public frameworks link to). It came out larger than app2 and misses libraries loaded at run time.
-
-### App mode (`overlay/guest/applaunch`)
-
-`ipa-launch` runs in iOS from boot. When `/private/var/idroid/app-mode` holds a bundle ID, it opens that app once SpringBoard is up, and opens it again whenever another app or the Home Screen is in front. Without the file it ends at once.
-
-Turn it on for an installed app, then restart iOS (Git Bash):
-
-```
-adb shell "run-as ma7moud3ly.ipa.runtime sh -c 'mkdir -p files/root/private/var/idroid && echo com.example.app > files/root/private/var/idroid/app-mode'"
-```
-
-Turn it off: `adb shell run-as ma7moud3ly.ipa.runtime rm files/root/private/var/idroid/app-mode`.
-
-App mode also removes the Home Screen's widgets and wallpapers, some background daemons, and Siri (`appModeDisabledLabels` in `overlay/tools/fwprep/launchd.go`), so Siri's speech models (about 700 MB) are not downloaded. Dictation stays.
-
-### Reusing iDroid's iOS on the same phone
-
-To reuse iDroid's iOS instead of downloading it, install both apps on the phone, then run (Git Bash):
-
-```
-sh tools/phone/import-idroid-firmware.sh
-```
-
-It copies the System volume and the OS cryptex from iDroid's data into IPA Runtime's on the phone, then makes a new Data volume with IPA Runtime's `fwprep data`.
-
-Still iDroid's before publishing (TRADEMARKS.md): the icon and boot picture, the app's name in `app/res/values*/strings.xml`, and the update check (`UpdateCheck.java`).
-
-## `fwprep ranges`
-
-`overlay/tools/fwprep/` adds a subcommand to iDroid's fwprep. It finds the byte ranges of the IPSW that hold a list of files, without downloading the files.
-
-```
-fwprep ranges [-device MODEL] [-ipsw URL|PATH] [-o ranges.json] LIST
-```
-
-- `LIST`: one path a line, or `SIZE<TAB>PATH` (as in `all-files.txt`).
-- `-ipsw`: an http(s) URL (read with Range requests) or a local IPSW. Default: the iPhone14,7 IPSW on Apple's CDN.
-- Paths under `private/preboot/Cryptexes/OS/` are looked up in the OS cryptex, the rest in the System volume.
-- The zip directory, AEA headers and APFS metadata are fetched. File contents are only mapped to the AEA segments that hold them.
-
-Output (`ranges.json`):
-
-| Field | Meaning |
-|---|---|
-| `ranges` | merged `[start, end)` byte ranges of the IPSW |
-| `totalBytes` | their total: the download size |
-| `metadataBytes` / `contentBytes` | fetched for lookups / segments holding the files |
-| `missing` | paths not in the images (made by fwprep, iDroid or iOS) |
-| `failed` | paths in an image that could not be read |
-
-`ranges.go` and `aea/ranges.go` are in `overlay/tools/fwprep/`; `main.go`'s override adds the command.
+IpaEngine contains no Apple software. iOS, iPhone and TestFlight are trademarks of Apple Inc.; Android is a trademark of
+Google LLC.

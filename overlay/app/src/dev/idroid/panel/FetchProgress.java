@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package dev.idroid.panel;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+/**
+ * A dialog over iOS while the lazy store gets the parts of iOS a start needs (files/store.progress,
+ * written by fwprep store): a bar with the percentage and the MB done. It also shows when the
+ * store cannot reach its source. Hide closes it until the next error. While the start screen
+ * shows, that has the progress (StartScreen) and the dialog stays away.
+ */
+final class FetchProgress {
+    /** A failed fetch this recent (ms) shows the dialog's error line. */
+    private static final long ERROR_SHOWN_MS = 10_000;
+    /** The start screen is there by then, if one comes. */
+    private static final long FIRST_LOOK_MS = 1500;
+
+    /** The store's progress (tools/fwprep/progress.go). */
+    static final class State {
+        final long done, total, fetched, lastError;
+        final boolean ended;
+
+        private State(long[] v) {
+            done = v[0];
+            total = v[1];
+            fetched = v[2];
+            lastError = v[3];
+            ended = v[4] != 0;
+        }
+
+        boolean failing() {
+            return lastError > 0 && System.currentTimeMillis() - lastError < ERROR_SHOWN_MS;
+        }
+
+        boolean prefetching() {
+            return !ended && total > 0 && done < total;
+        }
+    }
+
+    private final Activity activity;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private AlertDialog dialog;
+    private ProgressBar bar;
+    private TextView line, error;
+    private boolean hidden;
+    private long hiddenError;
+
+    private FetchProgress(Activity a) {
+        activity = a;
+    }
+
+    /** Starts watching the store for `a` until stop. */
+    static FetchProgress attach(Activity a) {
+        FetchProgress p = new FetchProgress(a);
+        p.main.postDelayed(p.tick, FIRST_LOOK_MS);
+        return p;
+    }
+
+    void stop() {
+        main.removeCallbacks(tick);
+        if (dialog != null) dialog.dismiss();
+        dialog = null;
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            update();
+            main.postDelayed(this, 500);
+        }
+    };
+
+    private void update() {
+        State s = read(activity);
+        if (s == null || BootAnimation.showing() || activity.isFinishing() || activity.isDestroyed()) {
+            if (dialog != null) dialog.dismiss();
+            dialog = null;
+            return;
+        }
+        long done = s.done, total = s.total, lastError = s.lastError;
+        boolean failing = s.failing(), fetching = s.prefetching();
+        if (failing && lastError != hiddenError) hidden = false;
+        if (hidden || (!fetching && !failing)) {
+            if (dialog != null) dialog.dismiss();
+            dialog = null;
+            return;
+        }
+        if (dialog == null) show();
+        int permille = total > 0 ? (int) Math.min(1000, done * 1000 / total) : 0;
+        bar.setIndeterminate(total == 0);
+        bar.setProgress(permille);
+        line.setText(total > 0 ? activity.getString(R.string.fetch_progress, permille / 10, mb(done), mb(total))
+                : activity.getString(R.string.fetch_waiting));
+        error.setVisibility(failing ? TextView.VISIBLE : TextView.GONE);
+        if (failing) hiddenError = lastError;
+    }
+
+    private void show() {
+        Ui ui = new Ui(activity);
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        int pad = ui.dp(24);
+        body.setPadding(pad, ui.dp(8), pad, 0);
+        bar = ui.progress(body, 0);
+        line = ui.label(body, "", 14, ui.textSecondary);
+        line.setPadding(0, ui.dp(8), 0, 0);
+        error = ui.label(body, activity.getString(R.string.fetch_error), 14, ui.error);
+        error.setPadding(0, ui.dp(8), 0, 0);
+        dialog = new AlertDialog.Builder(activity)
+                .setTitle(R.string.fetch_title)
+                .setView(body)
+                .setCancelable(false)
+                .setPositiveButton(R.string.fetch_hide, (d, w) -> {
+                    hidden = true;
+                    dialog = null;
+                })
+                .show();
+    }
+
+    /** DONE TOTAL FETCHED LASTERROR ENDED, or null when the store has written nothing. */
+    static State read(Context c) {
+        File file = new File(Kernel.home(c), "store.progress");
+        try {
+            String[] f = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim().split(" ");
+            if (f.length < 5) return null;
+            long[] v = new long[5];
+            for (int i = 0; i < 5; i++) v[i] = Long.parseLong(f[i]);
+            return new State(v);
+        } catch (java.io.IOException | NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String mb(long bytes) {
+        return String.valueOf(bytes >> 20);
+    }
+}

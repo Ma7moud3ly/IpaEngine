@@ -204,6 +204,14 @@ for daemon in build/guest-installer/idroid-installd build/guest-installer/idroid
   fi
 done
 (cd "$O" && zip -q -r base.apk assets/daemons)
+# App mode's system app (guest/board): GuestFiles installs it in /System/Library/CoreServices.
+if [ -d build/guest-board/IPABoard.app ]; then
+  mkdir -p "$O/assets/board"
+  cp -R build/guest-board/IPABoard.app "$O/assets/board/"
+  (cd "$O" && zip -q -r base.apk assets/board)
+else
+  echo "build-apk.sh: no build/guest-board/IPABoard.app: app mode runs SpringBoard"
+fi
 mkdir -p "$O/assets/daemons-mac"
 if [ -f build/guest-dns/idroid-dns-mac ]; then
   cp build/guest-dns/idroid-dns-mac "$O/assets/daemons-mac/idroid-dns"

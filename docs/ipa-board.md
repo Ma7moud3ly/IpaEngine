@@ -5,6 +5,21 @@ backboardd and FrontBoard work with), launches the one app `/private/var/idroid/
 names, and shows its scene full screen. There is no Home Screen, Lock Screen, wallpaper,
 widgets, notifications, Control Center or Siri.
 
+When app-mode holds `-` (no app imported yet), ipa-board starts and opens nothing, so iOS
+can install the first IPA.
+
+When `/private/var/idroid/ls-rebuild` exists (the Android app writes it after an uninstall),
+ipa-board rebuilds Launch Services' database on a thread, which drops the deleted app, then
+deletes the file. On the Poco this takes about 75 s and runs while the app is open.
+
+When the app ends, ipa-board launches it again after 1 s, with a new scene. After 5 runs in a
+row that each ended within 60 s it stops trying. `/private/var/tmp/ipa-board.log` has each end
+with FrontBoard's reason.
+
+ipa-board posts `com.apple.springboard.finishedstartup`, which takes the Android app's start
+screen away, when the app's scene has content (`FBScene contentState`), 30 s after the app's
+launch if it has none by then, or when it stops trying.
+
 ## Why
 
 In app mode SpringBoard starts at 4.7 s and opens the app at 54.7 s, because it builds its
@@ -65,20 +80,23 @@ above).
 
 ## Status
 
-Milestones 1 and 2 work on the Poco X3 NFC (warm start, the job list edited by hand).
-`overlay/guest/board/ipa-board.c` and its `Info.plist` are installed as
-`/System/Library/CoreServices/IPABoard.app`; SpringBoard's job runs it, with only
-`PurpleSystemAppPort`, `com.apple.frontboard.systemappservices`,
-`com.apple.frontboard.workspace`, `com.apple.UIKit.statusbarserver` and
-`com.apple.UIKit.KeyboardManagement.hosted` left in its `MachServices`, and the ipa-launch job
-removed. `scripts/build-board.sh` builds it; for now it is signed with SpringBoard's own
-entitlements (`ENTITLEMENTS=`), which stay out of the repository: they are kept in
-`artifacts/springboard-ent.plist`, which `stage.sh` puts in the tree's `build/`. After
-`tools/overlay/build.sh`, from `out/tree` (PowerShell):
+Milestones 1 and 2 work on the Poco X3 NFC. `tools/overlay/build.sh` builds
+`overlay/guest/board/ipa-board.c` and its `Info.plist` into `IPABoard.app`
+(`scripts/build-board.sh`), signed with `overlay/guest/board/entitlements.plist`, and the APK
+carries it. On a phone the app installs it as `/System/Library/CoreServices/IPABoard.app`. In
+app mode, `fwprep job` (`overlay/tools/fwprep/board.go`, `launchd.go`):
 
-```
-docker run --rm -v "${PWD}:/work" -w /work -e ENTITLEMENTS=build/springboard-ent.plist -e ANDROID_NDK=/opt/android-sdk/ndk/29.0.14206865 ipa-apk-builder sh scripts/build-board.sh
-```
+- points SpringBoard's job at ipa-board, with only `PurpleSystemAppPort`,
+  `com.apple.frontboard.systemappservices`, `com.apple.frontboard.workspace`,
+  `com.apple.UIKit.statusbarserver` and `com.apple.UIKit.KeyboardManagement.hosted` left in
+  its `MachServices`;
+- removes the ipa-launch job;
+- renames `AXSpringBoardServerInstance.framework` to `….ipa-board-off`. Accessibility loads it
+  into the system app when the app comes to the foreground, and it links SpringBoardUI, which
+  throws in a process with SpringBoard's bundle ID. With app mode off, the job renames it back
+  and SpringBoard runs again.
+
+`ENTITLEMENTS=path/to/plist tools/overlay/build.sh` signs ipa-board with another list.
 
 | Point | SpringBoard | ipa-board |
 |---|---|---|
@@ -99,4 +117,8 @@ What it takes:
   stays.
 - `notify_post("com.apple.springboard.finishedstartup")`: the Android app waits for it.
 
-Next: milestone 3, then a `fwprep job` change that writes the job in app mode.
+Milestone 3's relaunch works on the Poco: an `FBProcessManager` observer
+(`processManager:didRemoveProcess:`) tells that the app ended, and a killed app was asked to
+the foreground again 1.1 s later and took touches.
+
+Next: milestone 3's open requests.

@@ -1,6 +1,6 @@
 #!/bin/sh
-# build.sh: the app, out/ipa-runtime.apk. It stages the tree (stage.sh), then builds ikernel,
-# the app-mode launcher (ipa-launch), fwprep and the APK in the ipa-apk-builder Docker image
+# build.sh: the app, out/ipa-engine.apk. It stages the tree (stage.sh), then builds ikernel,
+# the app-mode launcher (ipa-launch), app mode's system app (IPABoard.app), fwprep and the APK in the ipa-apk-builder Docker image
 # (tools/apk-builder/Dockerfile), with the Android NDK, SDK, Go and Java in it.
 #
 #   tools/overlay/build.sh            (APP_ID and APP_NAME as stage.sh takes them)
@@ -35,7 +35,7 @@ fi
 OUT=${OUT:-$ROOT/out}
 export OUT
 sh "$ROOT/tools/overlay/stage.sh"
-APP_ID=${APP_ID:-ma7moud3ly.ipa.runtime}
+APP_ID=${APP_ID:-ma7moud3ly.ipaengine}
 # The version: this repository's (its tags, or its commit) and the iDroid commit under it. The
 # code is the number of this repository's commits, which only grows.
 VERSION_NAME=${VERSION_NAME:-$(git -C "$ROOT" describe --tags --always --dirty)+idroid.$(git -C "$ROOT/upstream/idroid" rev-parse --short HEAD)}
@@ -43,7 +43,7 @@ VERSION_CODE=${VERSION_CODE:-$(git -C "$ROOT" rev-list --count HEAD)}
 export VERSION_NAME VERSION_CODE
 # Docker takes Windows paths from Git Bash: pwd -W where there is one, and no path rewriting.
 TREE=$(cd "$OUT/tree" && { pwd -W 2>/dev/null || pwd; })
-MSYS_NO_PATHCONV=1 docker run --rm -e APP_ID="$APP_ID" -e VERSION_NAME -e VERSION_CODE \
+MSYS_NO_PATHCONV=1 docker run --rm -e APP_ID="$APP_ID" -e VERSION_NAME -e VERSION_CODE -e ENTITLEMENTS \
   -v "$TREE:/work" -w /work ipa-apk-builder sh -c '
 set -e
 N=/opt/android-sdk/ndk/29.0.14206865
@@ -54,6 +54,7 @@ cmake --build /tmp/b --target ikernel > /tmp/b.log 2>&1 || { grep -E "error" /tm
 mkdir -p build/android
 cp /tmp/b/ikernel build/android/ikernel
 ANDROID_NDK=$N sh scripts/build-applaunch.sh > /tmp/al.log 2>&1 || { cat /tmp/al.log; exit 1; }
+ANDROID_NDK=$N sh scripts/build-board.sh > /tmp/board.log 2>&1 || { cat /tmp/board.log; exit 1; }
 ANDROID_HOME=/opt/android-sdk sh scripts/build-apk.sh > /tmp/apk.log 2>&1 || { tail -20 /tmp/apk.log; exit 1; }
 grep -E "build-apk.sh: (version|no )" /tmp/apk.log || true
 '
@@ -70,10 +71,10 @@ if [ -n "$SIGN_KS" ]; then
 set -e
 BT=/opt/android-sdk/build-tools/$(ls /opt/android-sdk/build-tools | sort -V | tail -1)
 $BT/apksigner sign --ks "/ks/$1" ${2:+--ks-key-alias "$2"} --ks-pass env:SIGN_KS_PASS \
-  --key-pass env:SIGN_KEY_PASS --out /o/ipa-runtime.apk /o/tree/build/apk/aligned.apk
-$BT/apksigner verify --print-certs /o/ipa-runtime.apk | grep -m2 -E "DN|SHA-256"
+  --key-pass env:SIGN_KEY_PASS --out /o/ipa-engine.apk /o/tree/build/apk/aligned.apk
+$BT/apksigner verify --print-certs /o/ipa-engine.apk | grep -m2 -E "DN|SHA-256"
 ' sh "$(basename "$SIGN_KS")" "$SIGN_ALIAS"
 else
-  cp "$OUT/tree/build/apk/idroid.apk" "$OUT/ipa-runtime.apk"
+  cp "$OUT/tree/build/apk/idroid.apk" "$OUT/ipa-engine.apk"
 fi
-echo "build.sh: $OUT/ipa-runtime.apk"
+echo "build.sh: $OUT/ipa-engine.apk"

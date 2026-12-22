@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// The lazy store (docs/lazy-store.md in IPA Runtime). The root's files have holes, parts not
+// The lazy store (docs/lazy-store.md in IpaEngine). The root's files have holes, parts not
 // fetched yet; ikernel asks for them on store.sock ("need OFFSET LENGTH HOSTPATH\n") when iOS
 // first touches them. The store fetches every hole in that range from its source, rewrites a
 // piece of the dyld cache's code for this processor (as cache -cpu-only did the rest), writes it
@@ -33,6 +33,8 @@ import (
 // slim profile writes them) the store also fetches those ranges ahead of iOS, in order, a few at
 // a time; while ikernel's requests are being fetched, one of them goes on. Once all of it is
 // there, the profile becomes store.prefetch.done.
+//
+// Its progress goes to store.progress beside the root (progress.go).
 
 const (
 	seekData = 3
@@ -79,6 +81,8 @@ func storeCmd(args []string) error {
 		files:  map[string]*fileClaims{},
 		words:  map[string][]byte{},
 	}
+	s.prog.path = filepath.Join(filepath.Dir(r), "store.progress")
+	go s.prog.run()
 	os.Remove(*sock)
 	ln, err := net.Listen("unix", *sock)
 	if err != nil {
@@ -89,6 +93,8 @@ func storeCmd(args []string) error {
 		s.opts.Ldar, s.opts.NoPauth, s.opts.NoLse2, s.opts.SoftPacga)
 	if _, err := os.Stat(*prefetch); err == nil {
 		go s.prefetch(*prefetch)
+	} else {
+		s.prog.ended.Store(1)
 	}
 	for {
 		c, err := ln.Accept()
@@ -118,6 +124,8 @@ type store struct {
 
 	wordsMu sync.Mutex
 	words   map[string][]byte // the source's 16 KiB pages read for the rewrite, by "name@page"
+
+	prog storeProgress
 }
 
 // rootNames are the root's path and, on Android, its other name: an app's folder is both
@@ -164,6 +172,7 @@ func (s *store) serve(c net.Conn) {
 		return
 	}
 	if err := s.need(p, off, n); err != nil {
+		s.prog.failed()
 		fmt.Fprintf(os.Stderr, "store: %s @%d+%d: %v\n", p, off, n, err)
 		e := syscall.EIO
 		errors.As(err, &e)
@@ -288,6 +297,7 @@ func (s *store) fill(p string, off, n int64, ahead bool) (int64, error) {
 		}
 		fc.release(c)
 		fetched += int64(len(b))
+		s.prog.fetched.Add(int64(len(b)))
 	}
 	if fetched > 0 {
 		tag := ""
@@ -311,6 +321,7 @@ func (s *store) prefetch(profile string) {
 		prefetchWorkers = 4
 		prefetchErrors  = 8
 	)
+	defer s.prog.ended.Store(1)
 	b, err := os.ReadFile(profile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "store: prefetch: %v\n", err)
@@ -337,6 +348,9 @@ func (s *store) prefetch(profile string) {
 			pieces = append(pieces, piece{p, at, min(prefetchPiece, off+n-at)})
 		}
 	}
+	for _, pc := range pieces {
+		s.prog.total.Add(pc.n)
+	}
 	t0 := time.Now()
 	var next, failed atomic.Int64
 	var fetched atomic.Int64
@@ -356,7 +370,9 @@ func (s *store) prefetch(profile string) {
 				pc := pieces[i]
 				n, err := s.fill(pc.p, pc.off, pc.n, true)
 				fetched.Add(n)
+				s.prog.done.Add(pc.n)
 				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					s.prog.failed()
 					fmt.Fprintf(os.Stderr, "store: prefetch: %s @%d+%d: %v\n", pc.p, pc.off, pc.n, err)
 					failed.Add(1)
 				}

@@ -204,6 +204,17 @@ public final class MainActivity extends Activity {
     private final java.lang.ref.WeakReference<MainActivity> self = new java.lang.ref.WeakReference<>(this);
     private static java.lang.ref.WeakReference<MainActivity> visible;
 
+    /** The lazy store's progress dialog (FetchProgress); null before onCreate got that far. */
+    private FetchProgress fetchProgress;
+    /** App mode's start screen; null in the other modes. */
+    private StartScreen startScreen;
+
+    /** Finishes the open panel, not its task (HomeActivity stays), so the next start makes a new one. */
+    static void finishVisible() {
+        MainActivity a = visible == null ? null : visible.get();
+        if (a != null && !a.isFinishing() && !a.isDestroyed()) a.finish();
+    }
+
     /** Closes this task when Settings shuts down all instances. */
     static void closeTask() {
         MainActivity a = visible == null ? null : visible.get();
@@ -309,10 +320,11 @@ public final class MainActivity extends Activity {
         if (!Device.current(this).wifiBridge()) WifiLink.stop();
         if (Setup.needed(this)) {  // a device not set up yet: the guide first
             WifiLink.stop();
-            startActivity(new android.content.Intent(this, SetupActivity.class));
+            startActivity(new android.content.Intent(this, IpaSetupActivity.class));
             finish();
             return;
         }
+        fetchProgress = FetchProgress.attach(this);  // the lazy store's progress, over iOS
         displayManager = getSystemService(DisplayManager.class);
         powerManager = getSystemService(android.os.PowerManager.class);
         BatteryLink.start(this);  // the phone's battery, for the iOS running here
@@ -361,6 +373,7 @@ public final class MainActivity extends Activity {
                     () -> { if (panel != null) panel.resyncOrientation(); });
         }
         panel = new PanelView(this);
+        if (appMode(device)) startScreen = new StartScreen(this, panel);
         boolean portraitOnly = !watch && !mac && orientationLock == null;
         if (portraitOnly) panel.setPortraitLocked(true);
         if (orientationLock != null) {
@@ -444,7 +457,11 @@ public final class MainActivity extends Activity {
             macControls.closeBar();
             return;
         }
-        if (mac || !panel.showsIos()) {
+        if (appMode(Device.current(this))) {
+            // App mode has no Home Screen: back is IpaEngine's home, iOS keeps running.
+            startActivity(new android.content.Intent(this, HomeActivity.class)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        } else if (mac || !panel.showsIos()) {
             moveTaskToBack(true);
         } else {
             panel.home();
@@ -466,7 +483,9 @@ public final class MainActivity extends Activity {
             return;
         }
         int edge = panel.takenEdge();
-        if (edge == PanelView.EDGE_RIGHT || (edge == PanelView.EDGE_NONE && hasBackButton())) backWithoutGesture();
+        // App mode: a back iOS did not take from the left edge is IpaEngine's home.
+        if (edge == PanelView.EDGE_RIGHT || (edge == PanelView.EDGE_NONE
+                && (hasBackButton() || appMode(Device.current(this))))) backWithoutGesture();
     }
 
     /**
@@ -1112,6 +1131,7 @@ public final class MainActivity extends Activity {
         syncDisplayRefreshRate(startDisplay);
         final android.content.Context app = getApplicationContext();
         final PanelLink startLink = link;
+        if (startScreen != null) startScreen.begin();
         // Seed the phone's ringer position before starting the boot thread so
         // PanelLink's connect handshake never sends its default (ring=true) ahead
         // of the actual Android ringer mode (#1103).
@@ -1161,7 +1181,7 @@ public final class MainActivity extends Activity {
                 }
             }
             panel.clearFailure(first || Kernel.started());
-            if (first)
+            if (first && startScreen == null)
                 panel.setStatus(app.getString(R.string.status_first_boot), app.getString(R.string.status_first_boot_detail));
             if (Kernel.started()) watchBoot(app);
         }, "boot").start();
@@ -1195,6 +1215,7 @@ public final class MainActivity extends Activity {
             detail = device.words(getString(R.string.gpu_required)).toString();
         else
             detail = getString(R.string.settings_title) + " → " + getString(R.string.settings_logs);
+        if (startScreen != null) startScreen.end();
         panel.showFailure(device.words(getString(R.string.status_failed)).toString(), detail);
         if (gpu) {
             // The guide explains what's missing and lets the user choose CPU rendering.
@@ -1254,7 +1275,9 @@ public final class MainActivity extends Activity {
                 String why = Kernel.why(app);
                 Kernel.report(boot, () -> {  // the boot or the activity may have changed during the read
                     MainActivity a = owner.get();
-                    if (a != null) a.panel.showFailure(
+                    if (a == null) return;
+                    if (a.startScreen != null) a.startScreen.end();
+                    a.panel.showFailure(
                             Device.current(app).words(app.getString(R.string.status_failed)).toString(),
                             why != null ? why : app.getString(R.string.status_failed_detail));
                 });
@@ -1448,6 +1471,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (fetchProgress != null) fetchProgress.stop();
+        if (startScreen != null) startScreen.close();
         if (visible == self) visible = null;
         self.clear();
         if (Kernel.onEnd == end) Kernel.onEnd = null;

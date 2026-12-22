@@ -2,8 +2,8 @@
 # stage.sh: makes out/tree, the tree the app is built from: iDroid as upstream/idroid pins it,
 # overlay/ copied over it, and the app's own name and ID.
 #
-#   APP_ID    the installed package (default ma7moud3ly.ipa.runtime)
-#   APP_NAME  the launcher's label (default "IPA Runtime")
+#   APP_ID    the installed package (default ma7moud3ly.ipaengine)
+#   APP_NAME  the launcher's label and the name in the app's text (default "IpaEngine")
 #   OUT       where the tree goes (default out/)
 #
 # The tree's build/ gets artifacts/, the parts built apart from the app (the GPU host and its
@@ -11,8 +11,8 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${OUT:-$ROOT/out}
-APP_ID=${APP_ID:-ma7moud3ly.ipa.runtime}
-APP_NAME=${APP_NAME:-IPA Runtime}
+APP_ID=${APP_ID:-ma7moud3ly.ipaengine}
+APP_NAME=${APP_NAME:-IpaEngine}
 T=$OUT/tree
 cd "$ROOT"
 
@@ -40,6 +40,15 @@ sed -i "s/targetPackage=\"dev\.idroid\.panel\"/targetPackage=\"$APP_ID\"/" "$T/a
 find "$T/app/src" -name '*.java' -exec sed -i \
   -e "s/\($Q\)dev\.idroid\.panel\([.\"]\)/\1$APP_ID\2/g" {} +
 find "$T/scripts" "$T/gpu/perf" "$T/tools" -name '*.sh' -exec sed -i "s/dev\.idroid\.panel/$APP_ID/g" {} +
+# The app's words name it APP_NAME, in every language. Kept: the iOS helpers' own names
+# (iDroid Assistant, iDroid Clip, the iDroid helper), about_trademark, which is about iDroid,
+# and ipa_settings_upstream, which credits it.
+find "$T/app/res" -path '*/values*' -name '*.xml' -exec sed -i \
+  -e '/name="about_trademark"/b' \
+  -e '/name="ipa_settings_upstream"/b' \
+  -e 's/iDroid \(Assistant\|Clip\|helper\)/@KEEP@\1/g' \
+  -e "s/iDroid/$APP_NAME/g" \
+  -e 's/@KEEP@/iDroid /g' {} +
 # A renamed string that names a class (a class of the app's, after the package) is wrong.
 grep -rhoE "\"$APP_ID\.[A-Z][A-Za-z0-9_]*" "$T/app" | sort -u | while read -r s; do
   if [ -f "$T/app/src/dev/idroid/panel/${s##*.}.java" ]; then

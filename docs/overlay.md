@@ -1,6 +1,6 @@
 # Building on iDroid: the overlay
 
-IPA Runtime is iDroid plus a set of files of its own. iDroid is never edited: it is a git
+IpaEngine is iDroid plus a set of files of its own. iDroid is never edited: it is a git
 submodule, and the build copies our files over a copy of it.
 
 ```
@@ -10,7 +10,7 @@ ipa-runtime/
   overlay.lock          each overridden iDroid file, with the iDroid version it was made from
   artifacts/            prebuilt parts (not tracked): GPU host and drivers, iOS's daemons
   tools/overlay/        stage.sh, build.sh, check.sh, sync.sh, prebuilt.sh
-  out/                  the build (not tracked): out/tree, out/ipa-runtime.apk
+  out/                  the build (not tracked): out/tree, out/ipa-engine.apk
 ```
 
 ## Files in overlay/
@@ -49,13 +49,15 @@ Steps:
 1. `check.sh` refuses overrides made from another iDroid version than the pinned one.
 2. `stage.sh` writes `out/tree`: the pinned iDroid, `overlay/` over it, then `artifacts/`
    in its `build/`. It then names the app:
-   - `APP_ID` (default `ma7moud3ly.ipa.runtime`) is the installed package. It is also used
+   - `APP_ID` (default `ma7moud3ly.ipaengine`) is the installed package. It is also used
      for authorities, intent actions, the GPU socket, the shortcuts' target and `run-as`
      in the device scripts.
-   - `APP_NAME` (default `IPA Runtime`) is the launcher's label.
+   - `APP_NAME` (default `IpaEngine`) is the launcher's label and the app's name in its
+     text, in every language. The iOS helpers keep their names (iDroid Assistant, iDroid
+     Clip).
    - The Java classes keep iDroid's package, `dev.idroid.panel`.
 3. Docker builds ikernel, `ipa-launch`, fwprep and the APK in `out/tree`.
-4. The result is `out/ipa-runtime.apk`, versioned `<our commit>+idroid.<iDroid commit>`.
+4. The result is `out/ipa-engine.apk`, versioned `<our commit>+idroid.<iDroid commit>`.
 
 ### Signing
 
@@ -105,7 +107,7 @@ them.
 | `kernel/identity.cpp` | Accepts phone screens down to 16:9. |
 | `kernel/iokit.cpp` | Timeline: records the first frame shown. |
 | `kernel/ipc.cpp` | Timeline: records who sends messages to whom. |
-| `kernel/loader.cpp` | Lazy store: maps executables and the dyld cache in pieces. |
+| `kernel/loader.cpp` | Lazy store: maps executables and the dyld cache in pieces; fetches the cache pages it reads and patches before the fault handler is set. |
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
 | `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. |
@@ -115,11 +117,52 @@ them.
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. |
 | `tools/fwprep/main.go` | Adds the `ranges` and `store` commands, and `cache -cpu-only`. |
 | `tools/fwprep/cache.go` | `cache -cpu-only`: only the code rewrites for the phone's CPU. Before the boot job adds new code patches, fetches their bytes from the lazy store (`lazypatch.go`). |
-| `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs. |
-| `scripts/build-apk.sh` | Packs `ipa-launch`; renames the package to `APP_ID`. |
-| `app/.../MainActivity.java` | App mode keeps Android's bars. |
+| `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs; SpringBoard's job runs ipa-board (`board.go`). In every mode, no Siri speech models (`siri.go`). |
+| `scripts/build-apk.sh` | Packs `ipa-launch` and `IPABoard.app`; renames the package to `APP_ID`. |
+| `app/.../MainActivity.java` | App mode keeps Android's bars; back opens the home screen. Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). |
 | `app/.../Device.java` | App mode: iOS's screen is the space between the bars. |
 | `app/.../PhoneDisplay.java` | Screens between the bars, down to 16:9. |
-| `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot. |
+| `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`. |
 | `app/.../Kernel.java` | Turns off iOS's on-disk logs before each boot. |
 | `app/.../Setup.java` | Accepts Linux 4.14 on phones without PAuth. |
+| `app/.../BootAnimation.java` | IpaEngine's logo while iOS starts; in app mode the app's icon and a bar (`StartScreen.java`). |
+| `app/res/.../ic_launcher*.xml` | IpaEngine's icon, written by `tools/brand/gen_icon.py`. |
+| `app/AndroidManifest.xml` | `HomeActivity` is the launcher's entry; adds `IpaSetupActivity` and `IpaSettingsActivity`. |
+| `app/res/xml/shortcuts.xml` | The launcher's Settings shortcut opens `IpaSettingsActivity`. |
+| `app/res/drawable/ic_shortcut_settings.xml` | That shortcut's icon in IpaEngine's colors. |
+| `app/.../IpaPayload.java` | Its plist reader is open to `IpaApps.java`. |
+| `app/.../Installer.java` | Shows `InstallDialog`; records each payload's size and stops a cancelled job. |
+| `app/.../BackgroundService.java` | The running notification has a Stop button (`StopRuntime.java`): it ends iOS, the lazy store and the app. |
+
+## The app's own screens
+
+- `HomeActivity`: the launcher's screen. It lists the IPAs installed in iOS, with their
+  names and icons (`IpaApps.java`, `CgbiPng.java` for Xcode's crushed PNGs). A tap writes
+  the app's bundle ID to app mode and opens it; if iOS runs another app, iOS restarts first.
+  Import IPA picks IPA files and installs them (`InstallActivity`). With no app yet, app
+  mode holds `-`: ipa-board starts and opens nothing.
+  Each app has a menu:
+  - Add to home screen pins a launcher shortcut with the app's icon. It opens
+    `HomeActivity` with the bundle ID, which opens that app and closes.
+  - Uninstall stops iOS if it runs, deletes the app's bundle and data containers, and
+    writes `ls-rebuild` for ipa-board (docs/ipa-board.md). A pinned shortcut is disabled.
+- `InstallDialog`: the dialog of an import, in place of iDroid's installation history. Each
+  IPA has a bar, its stage and a percentage: unpacking counts bytes against the payload's
+  size, then iOS's steps (waiting, checking, copying, registering) follow at fixed points.
+  Cancel stops a job that is queued or unpacking, or takes it back from iOS's inbox before
+  iOS claims it. When everything is installed it closes and opens the home screen.
+- `IpaSettingsActivity`: the settings, in place of iDroid's: theme, language, battery
+  optimization, Stop iOS, Share logs, the version, the credit to iDroid and the licenses.
+  The launcher's Settings shortcut (`app/res/xml/shortcuts.xml`) and the home screen's
+  gear open it.
+- `IpaSetupActivity`: the first-run screen. It checks the processor, kernel, memory,
+  storage, whether iOS is installed, and Android's background limits, in place of iDroid's
+  guide.
+- `FetchProgress`: a dialog over iOS while the lazy store fetches its prefetch profile:
+  a bar, the percentage and the MB, from `files/store.progress` (`tools/fwprep/progress.go`).
+  It also says when the store cannot reach its source. It stays away while the start screen shows.
+- `StartScreen`: what app mode shows until the app has its first picture: the app's icon and
+  name, a line (Starting, Fetching required libraries, or that the source cannot be reached),
+  a bar, and IpaEngine's logo at the bottom. The bar shows the prefetch's percentage, and
+  moves from side to side when the end is not known. During an import with no app chosen,
+  IpaEngine's logo and name take the app's place. `BootAnimation` draws it.

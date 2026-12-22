@@ -1,12 +1,12 @@
 #!/bin/sh
-# Page-cache use of the iOS root on the phone (PKG: the app, ma7moud3ly.ipa.runtime by default).
+# Page-cache use of the iOS root on the phone (PKG: the app, ma7moud3ly.ipaengine by default).
 #   tools/measure/pages.sh LABEL         one snapshot     -> tools/measure/pages-LABEL.json
 #   tools/measure/pages.sh watch LABEL   samples until "pages.sh stop" (at most 15 min)
 #   tools/measure/pages.sh stop          ends the watch; it then writes pages-LABEL.json
 #   tools/measure/pages.sh clean         removes the tool and its files from the phone
 set -e
 export MSYS_NO_PATHCONV=1
-PKG=${PKG:-ma7moud3ly.ipa.runtime}
+PKG=${PKG:-ma7moud3ly.ipaengine}
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$HERE/pages/pages
 command -v cygpath >/dev/null && BIN=$(cygpath -m "$BIN")  # Git Bash: a Windows path for adb

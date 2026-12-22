@@ -117,12 +117,12 @@ tools/slim/slim.exe serve -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar"
 Then, in another window, a clean install of the boot root:
 
 ```
-adb shell am force-stop ma7moud3ly.ipa.runtime
-adb shell run-as ma7moud3ly.ipa.runtime sh -c "'rm -rf files/root files/disks'"
+adb shell am force-stop ma7moud3ly.ipaengine
+adb shell run-as ma7moud3ly.ipaengine sh -c "'rm -rf files/root files/disks'"
 STORE=http://127.0.0.1:47124 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-boot.tar
 ```
 
-`install-slim.sh` runs a store of its own while it makes the Data volume, sets up `adb reverse`, writes `files/store.source`, and copies the prefetch profile (`tools/slim/recipes/boot.profile`, or `PROFILE=FILE`; `PROFILE=none` for none) to `files/store.prefetch`. The `adb reverse` goes when the phone is unplugged: run `adb reverse tcp:47124 tcp:47124` again before opening the app. Turn on app mode as in the README, open the app, and watch `files/store-fetch.log`.
+`install-slim.sh` runs a store of its own while it makes the Data volume, sets up `adb reverse`, writes `files/store.source`, and copies the prefetch profile (`tools/slim/recipes/boot.profile`, or `PROFILE=FILE`; `PROFILE=none` for none) to `files/store.prefetch`. The `adb reverse` goes when the phone is unplugged: run `adb reverse tcp:47124 tcp:47124` again before opening the app. Turn on app mode as in the README, open the app, and watch `files/store-fetch.log`. While the prefetch runs, the app shows its progress (`files/store.progress`: done and total bytes of the profile, bytes fetched, the time of the last failed fetch, and whether the prefetch has ended).
 
 ## Steps
 

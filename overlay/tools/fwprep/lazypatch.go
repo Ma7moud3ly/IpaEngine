@@ -18,7 +18,7 @@ import (
 const lazyPiece = 16 << 10
 
 // fetchPatchTargets fetches from the lazy store (store.sock beside the root, docs/lazy-store.md
-// in IPA Runtime) the bytes of the cache in dir that the code patches check and write, where
+// in IpaEngine) the bytes of the cache in dir that the code patches check and write, where
 // they are still holes. A hole reads as zeros: its check fails, and a patch written into it
 // leaves the rest of its block zeros the store never fetches. A cache with no holes there
 // needs no store.

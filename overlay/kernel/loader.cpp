@@ -372,9 +372,11 @@ void set_counter_rate() {
       0x22C231B98,  // VoiceProcessor
       0x2C0DB7CD8,  // caulk
   };
+  // Lazy store: the constants' pages are fetched first (this runs before the fault handler).
   auto holds = [](uint64_t addr, double v) {
-    return vm::range_in_guest(addr, sizeof v) && !vm::is_free(addr, sizeof v) &&
-           memcmp(reinterpret_cast<void*>(addr), &v, sizeof v) == 0;
+    if (!vm::range_in_guest(addr, sizeof v) || vm::is_free(addr, sizeof v)) return false;
+    lazy::fill(addr, sizeof v);
+    return memcmp(reinterpret_cast<void*>(addr), &v, sizeof v) == 0;
   };
   bool known = true;
   for (uint64_t a : kSecondsPerTick) known = known && holds(a, 1 / kPhoneRate);
@@ -542,6 +544,7 @@ bool emit_tsd_read(uint32_t* stub, uint64_t site, uint32_t rd, uint32_t* branch)
 
 void patch_tsd_reads(vm::Range text) {
   std::vector<std::pair<uint64_t, uint32_t>> patches;
+  lazy::fill(text.lo, text.hi - text.lo);  // Lazy store: before the fault handler.
   for (uint64_t pc = text.lo; pc + 4 <= text.hi; pc += 4) {
     const uint32_t insn = *reinterpret_cast<const uint32_t*>(pc);
     if (is_tsd_read(insn)) patches.emplace_back(pc, insn & 31);
@@ -608,9 +611,13 @@ void patch_shared_cache_fast_svc(std::vector<vm::Range>& tsd_text) {
                     strcmp(name, "/usr/lib/system/libdispatch.dylib") == 0;
     if (!do_tpidr && !do_tsd) continue;
 
+    // Lazy store: the image's header and code are fetched first (this runs before the fault
+    // handler).
+    lazy::fill(info.address, sizeof(uint32_t) * 8);
     uint32_t mh[8];
     memcpy(mh, reinterpret_cast<const void*>(info.address), sizeof mh);
     if (mh[0] != 0xFEEDFACF || mh[5] > (1u << 20)) continue;
+    lazy::fill(info.address + 32, mh[5]);
     const uint8_t* cmds = reinterpret_cast<const uint8_t*>(info.address + 32);
 
     std::vector<uint64_t> svc_sites;
@@ -642,6 +649,7 @@ void patch_shared_cache_fast_svc(std::vector<vm::Range>& tsd_text) {
                 tsd_text.push_back({saddr, saddr + ssize});
             }
             if (!do_tpidr) continue;
+            lazy::fill(saddr, ssize);
             const auto* w = reinterpret_cast<const uint32_t*>(saddr);
             uint64_t nw = ssize / 4;
             for (uint64_t i = 0; i < nw; ++i) {
@@ -699,9 +707,11 @@ vm::Range image_text(const char* name) {
     struct { uint64_t address, mod_time, inode; uint32_t path_offset, pad; } info;
     memcpy(&info, reinterpret_cast<const void*>(base + images[0] + idx * sizeof info), sizeof info);
     if (strcmp(reinterpret_cast<const char*>(base + info.path_offset), name) != 0) continue;
+    lazy::fill(info.address, sizeof(uint32_t) * 8);  // Lazy store: before the fault handler.
     uint32_t mh[8];
     memcpy(mh, reinterpret_cast<const void*>(info.address), sizeof mh);
     if (mh[0] != 0xFEEDFACF || mh[5] > (1u << 20)) return {};
+    lazy::fill(info.address + 32, mh[5]);
     const uint8_t* cmds = reinterpret_cast<const uint8_t*>(info.address + 32);
     for (uint32_t at = 0, k = 0; k < mh[4] && at + 8 <= mh[5]; ++k) {
       uint32_t cmd = rd<uint32_t>(cmds + at), len = rd<uint32_t>(cmds + at + 4);

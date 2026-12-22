@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Lazy store (docs/lazy-store.md in IPA Runtime): the root's files may have holes, parts not
+// Lazy store (docs/lazy-store.md in IpaEngine): the root's files may have holes, parts not
 // fetched yet. When the store's socket (store.sock beside the root) is there at boot, the dyld
 // cache's holes are mapped PROT_NONE; a fault in one asks the store for the piece around it,
 // waits, and maps the piece from the file. Other files of the root: one up to 1 MiB is fetched

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs a slim iOS root (slim pack) into IPA Runtime (ma7moud3ly.ipa.runtime) on the connected
+# Installs a slim iOS root (slim pack) into IpaEngine (ma7moud3ly.ipaengine) on the connected
 # phone: unpacks it into the app's data, rewrites the dyld cache for this phone's processor
 # (fwprep cache -cpu-only) and makes a new Data volume (fwprep data).
 #   tools/slim/install-slim.sh SLIM.tar
@@ -10,7 +10,7 @@
 # store then fetches those ranges ahead of iOS at the first boot. PROFILE=none leaves it out.
 set -e
 export MSYS_NO_PATHCONV=1  # Git Bash on Windows: keep /data/... paths as they are
-PKG=ma7moud3ly.ipa.runtime
+PKG=ma7moud3ly.ipaengine
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$HERE/slim
 SEND=$HERE/slim.exe; [ -f "$SEND" ] || SEND=$HERE/slim-host  # this computer's build of slim
@@ -22,7 +22,7 @@ command -v cygpath >/dev/null && { BIN=$(cygpath -m "$BIN"); [ -n "$TAR" ] && TA
 DYLD=root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld
 
 APK=$(adb shell pm path $PKG | tr -d '\r' | sed -n 's/^package://p' | head -1)
-[ -n "$APK" ] || { echo "install-slim: install IPA Runtime ($PKG) first" >&2; exit 1; }
+[ -n "$APK" ] || { echo "install-slim: install IpaEngine ($PKG) first" >&2; exit 1; }
 LIB=${APK%/base.apk}/lib/arm64
 if adb shell run-as $PKG test -e files/root/sbin/launchd; then
   echo "install-slim: $PKG already has iOS: nothing to do" >&2
@@ -93,4 +93,4 @@ adb shell run-as $PKG sh -c "'mkdir -p files/root/private/var/Keychains && chmod
 adb shell run-as $PKG touch files/root/.system-volume files/root/private/var/.data-volume
 adb shell run-as $PKG rm -f files/ipa-slim
 adb shell df -h /data | tail -1
-echo "install-slim: done: open IPA Runtime"
+echo "install-slim: done: open IpaEngine"

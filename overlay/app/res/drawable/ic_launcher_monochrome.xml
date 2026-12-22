@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Written by tools/brand/gen_icon.py: the icon in one colour, the eye a hole. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="18"
+        android:translateY="17.7188"
+        android:scaleX="0.0703125"
+        android:scaleY="0.0703125">
+        <path android:fillColor="#FFFFFF" android:pathData="M451,338C415,306 370,296 326,302C258,312 221,378 221,474C221,592 262,690 322,724C364,746 414,738 451,714ZM341,760H341A36,36 0 0 1 377,796V834A36,36 0 0 1 341,870H341A36,36 0 0 1 305,834V796A36,36 0 0 1 341,760ZM430,262C392,230 344,226 310,246C340,286 392,292 430,262Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="18" android:strokeLineCap="round" android:pathData="M447,336C447,300 440,272 426,248" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M477,227A230,175 0 0 1 707,402H477ZM561,322A21,21 0 1 0 603,322A21,21 0 1 0 561,322Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M477,426H707V640A96,96 0 0 1 611,736H477ZM767,426H767A36,36 0 0 1 803,462V620A36,36 0 0 1 767,656H767A36,36 0 0 1 731,620V462A36,36 0 0 1 767,426ZM587,760H587A36,36 0 0 1 623,796V834A36,36 0 0 1 587,870H587A36,36 0 0 1 551,834V796A36,36 0 0 1 587,760Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="20" android:strokeLineCap="round" android:pathData="M577,244L624,162" />
+    </group>
+</vector>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="running_stop">إيقاف</string>
+
+    <string name="fetch_title">جارٍ تجهيز iOS</string>
+    <string name="fetch_progress">%1$d%% · %2$s من %3$s ميجابايت</string>
+    <string name="fetch_waiting">في انتظار مصدر iOS…</string>
+    <string name="fetch_error">لا يمكن الوصول إلى مصدر iOS. تحقق من كابل USB ومن adb reverse على الكمبيوتر.</string>
+    <string name="fetch_hide">إخفاء</string>
+
+    <string name="start_starting">جارٍ البدء…</string>
+    <string name="start_fetching">جارٍ جلب المكتبات المطلوبة…</string>
+    <string name="start_fetching_percent">جارٍ جلب المكتبات المطلوبة… %1$d%%</string>
+
+    <string name="setup_body">يشغّل تطبيقات iPhone (ملفات IPA) على هذا الهاتف.</string>
+    <string name="setup_ios">iOS</string>
+    <string name="setup_ios_ok">مثبّت</string>
+    <string name="setup_ios_missing">غير مثبّت. وصّل الهاتف بالكمبيوتر وشغّل:</string>
+    <string name="setup_background">الخلفية</string>
+    <string name="setup_continue">متابعة</string>
+
+    <string name="home_apps">التطبيقات</string>
+    <string name="home_empty">لا توجد تطبيقات بعد. استورد ملف IPA للبدء.</string>
+    <string name="home_import">استيراد IPA</string>
+    <string name="home_running">مفتوح</string>
+
+    <string name="home_more">المزيد لـ %1$s</string>
+    <string name="home_pin">إضافة إلى الشاشة الرئيسية</string>
+    <string name="home_pin_unsupported">هذه الواجهة لا تدعم إضافة الاختصارات.</string>
+    <string name="home_uninstall">إزالة</string>
+    <string name="home_uninstall_confirm">إزالة %1$s؟</string>
+    <string name="home_uninstall_detail">سيُحذف التطبيق وبياناته. إذا كان النظام يعمل فسيتوقف.</string>
+    <string name="home_uninstalling">جارٍ إزالة %1$s…</string>
+    <string name="home_uninstall_failed">تعذر حذف بعض ملفات التطبيق.</string>
+    <string name="home_gone">هذا التطبيق لم يعد مثبتًا.</string>
+
+    <string name="ipa_settings_general">عام</string>
+    <string name="ipa_settings_stop">إيقاف النظام</string>
+    <string name="ipa_settings_stop_detail">يوقف النظام ويغلق التطبيق لتحرير الذاكرة</string>
+    <string name="ipa_settings_stop_confirm">سيتوقف النظام ويُغلق التطبيق. تبقى التطبيقات المثبتة وبياناتها.</string>
+    <string name="ipa_settings_collecting">جارٍ جمع السجلات…</string>
+    <string name="ipa_settings_about">حول التطبيق</string>
+    <string name="ipa_settings_upstream">مبني على iDroid</string>
+
+    <string name="install_title">جارٍ التثبيت</string>
+    <string name="install_preparing">جارٍ التحضير…</string>
+    <string name="install_done">تم التثبيت</string>
+    <string name="install_failed_title">فشل التثبيت</string>
+    <string name="install_count">%1$d من %2$d</string>
+    <string name="install_close">إغلاق</string>
+    <string name="install_copying">جارٍ نسخ التطبيق</string>
+    <string name="install_installed">تم التثبيت</string>
+    <string name="install_cancel_late">النظام يثبّته الآن، لذا لا يمكن الإلغاء.</string>
+</resources>

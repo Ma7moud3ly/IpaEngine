@@ -11,11 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * The lazy store (fwprep store; docs/lazy-store.md in IPA Runtime): fetches the parts of the
+ * The lazy store (fwprep store; docs/lazy-store.md in IpaEngine): fetches the parts of the
  * root iOS touches that are not on the phone yet. Started before iOS boots when
  * files/store.source names where the parts come from (for now slim serve on the PC, reached
- * through adb reverse: http://127.0.0.1:47124). It listens on files/store.sock and logs its
- * fetches to files/store-fetch.log.
+ * through adb reverse: http://127.0.0.1:47124). It listens on files/store.sock, logs its
+ * fetches to files/store-fetch.log and writes its progress to files/store.progress
+ * (FetchProgress shows it).
  */
 final class LazyStore {
     private static final String TAG = "iDroid";
@@ -33,6 +34,7 @@ final class LazyStore {
         try {
             String source = new String(Files.readAllBytes(sourceFile.toPath()), StandardCharsets.UTF_8).trim();
             sock.delete();
+            new File(files, "store.progress").delete();  // a stopped store's
             running = new ProcessBuilder(fwprep.getPath(), "store", "-root", root.getPath(), "-source", source)
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.appendTo(new File(files, "store.log")))
@@ -45,5 +47,11 @@ final class LazyStore {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** Ends the store's process, if it runs. */
+    static synchronized void stop() {
+        if (running != null) running.destroy();
+        running = null;
     }
 }
