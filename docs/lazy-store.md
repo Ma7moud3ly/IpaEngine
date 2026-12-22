@@ -8,6 +8,21 @@ The root is unpacked from a slim archive, so a file's missing parts are holes (s
 
 A real run of zeros that is a hole is fetched once and written as zeros.
 
+## Lazy names
+
+Files, links and folders with no data yet need not be on the phone at all, not even empty: on f2fs each takes 4 KB. `files/root.names.gz` lists them with their type, mode, time, size and link target.
+
+- `slim pack -names` leaves them out of the package and puts the list in it. `slim thin -C files`, on the phone, does the same to a root already installed.
+- At its first start with a list, the store makes `files/root.names.idx`: a hash table of the listed paths and of the folders they are in. Every ikernel process maps it, so a path that does not exist is told from one not made yet without a request (`overlay/kernel/names.cpp`).
+- When iOS looks for a listed path, ikernel asks the store for it and looks again (`path::resolve`). Before iOS reads a folder, the store makes all that is listed in it, one level deep.
+- The store makes a file with its size, mode and time: one hole, fetched as any other. The folder keeps its own time.
+- The table remembers what was made: a file iOS deletes does not come back.
+- `files/store-names.log` has a line for each request: time in ms, `name` or `list`, path, entries made.
+
+Only entries under `System/Library`, `Library` and `usr` are listed. Folders that `fwprep` or the app read or move by themselves stay (`nameKeeps` in `tools/slim/names.go`).
+
+A root with a list needs the store at every boot. With the network off, the store still makes names.
+
 ## Parts
 
 ```
@@ -50,9 +65,11 @@ One request a connection on `store.sock`:
 
 ```
 need OFFSET LENGTH HOSTPATH\n
+name HOSTPATH\n
+list HOSTPATH\n
 ```
 
-Decimal numbers; `HOSTPATH` is the file's path on the phone. The store answers `ok\n` once the file has data in that range, or `err ERRNO\n`. A piece is 64 KB of the file (16 KB in the dyld cache), cut to its mapping; a whole file is `need 0 SIZE PATH`.
+Decimal numbers; `HOSTPATH` is the file's path on the phone. The store answers `ok\n` once the file has data in that range, or `err ERRNO\n`. A piece is 64 KB of the file (16 KB in the dyld cache), cut to its mapping; a whole file is `need 0 SIZE PATH`. `name` makes one listed entry, `list` all of a folder's; a path not listed is `err 2`.
 
 ### Store (`fwprep store`, `overlay/tools/fwprep/store.go`)
 
@@ -67,6 +84,38 @@ A host process the app starts before iOS boots (`LazyStore.java`, called first i
 
 1. **The PC (development).** `slim serve` answers HTTP range requests (`GET /root/PATH`) for the full root's files from `ios-27.2.1-iPhone14,7-system.tar` and its index (`.index.json`, written by `tools/slim/index.py`). The phone reaches it through `adb reverse tcp:47124 tcp:47124`.
 2. **Apple.** Byte-range requests to the IPSW on Apple's servers, decrypted (AEA) and read through the disk image and APFS, as `fwprep ranges` already maps them (`tools/fwprep/ranges.go`, `localipsw.go`, `udif.go`, `aea/`). The store then needs all of the cache's preparation for a piece, not only the processor rewrite: the slide (`applySlideV5`), `rewriteTpidrro` and the code patches.
+
+### Fetching from Apple
+
+Being built: the mirror and the index are done, the store does not read from Apple yet.
+
+The images in the IPSW are encrypted in segments of 1 MiB, compressed one by one. A segment is the least that can be downloaded: a piece of 64 KB costs its whole segment, about 0.4 MB in the dyld cache's image and 0.8 to 0.9 MB in the system's, on average.
+
+- **Index.** `fwprep index` reads the images' file systems once, on a computer, and writes where each file's contents are: names, sizes, modes and offsets, no contents. A phone with the index makes the empty root by itself and fetches any piece directly. Without it every phone would download the file-system metadata first.
+- **Segments in order.** The prefetch takes the profile by segment, not by file: each segment is downloaded once, and every wanted piece in it is written at the same time.
+- **Segment cache.** Downloaded segments stay on the phone, still compressed, up to a limit, so that a later piece of the same segment costs no download.
+- **Preparation.** A piece of the dyld cache comes as Apple made it: the store applies the slide, `rewriteTpidrro`, the processor rewrite and the code patches to it.
+- **Metered networks.** The first start asks before it downloads on one.
+
+| Download | Size |
+|---|---|
+| Everything, as iDroid does | 10.8 GB |
+| Making the index, once, on a computer | 0.24 GB (measured) |
+| First start of an app on a phone, with `app.profile` | 1.8 to 1.9 GB (from the segments' real sizes) |
+
+`app.profile` wants 1.16 GB. It lies in about 2,600 segments of the dyld cache's image (1.0 GB) and 1,000 of the system's (0.8 GB).
+
+The index of iOS 27.2.1 has 259,842 folders, 2,749 links and 262,414 file names, in 4.6 MB. 174,131 of its files, those whose contents came with the metadata, were read through it and are the same as in the archive from a phone. They are mostly small ones, stored in their attribute (type 9) or not compressed; type 4 was compared on 272 files, and type 14 only on made-up ones.
+
+#### Testing without downloading twice
+
+`slim mirror` stands between the phone and Apple. It keeps every range it downloads in one file on the computer and answers from it, and never downloads more than `-limit`, counted over all runs:
+
+```
+tools/slim/slim.exe mirror -url IPSW_URL -cache ios/ios.ipsw -limit 700
+```
+
+With `-limit 0` it downloads nothing and serves only what it has.
 
 ## Boot set
 
@@ -84,7 +133,7 @@ tools/slim/slim.exe pack -tar ios/ios-27.2.1-iPhone14,7-system.tar -pages tools/
 tools/slim/slim.exe pack -tar ios/ios-27.2.1-iPhone14,7-system.tar -pages tools/slim/recipes/boot.json -block 64K -small 0 -langs en -o ios/ios-boot-en.tar
 ```
 
-The root holds 14.2 MB of data; the tar is 535 MB, nearly all of it the headers of 245,299 folders and 256,404 files. `ios-boot-en.tar` (`-langs en`, other languages' `.lproj` folders left out) is 410 MB, with 52,939 folders and 239,056 files. On f2fs each folder takes at least 4 KB.
+The root holds 14.2 MB of data; the tar is 535 MB, nearly all of it the headers of 245,299 folders and 256,404 files. `ios-boot-en.tar` (`-langs en`, other languages' `.lproj` folders left out) is 410 MB, with 52,939 folders and 239,056 files; with `-skip tools/slim/recipes/unused.txt` too, 158 MB, 42,999 folders and 77,925 files; with `-names` too, 27 MB: 10,551 entries, and 113,119 in the list. On f2fs each file and folder takes at least 4 KB.
 
 ## Prefetch profiles
 
@@ -112,8 +161,15 @@ The GPU library must have the Adreno 618 patch: iDroid's has it since v0.11.0. W
 2. ikernel: `PROT_NONE` holes in the cache, the fault step, completion at open, `EFAULT` retry (done).
 3. `fwprep store` with the PC source; the PC server (`slim serve`) (done).
 4. Test: boot set only, then app mode with TestIosBuid. Every part comes from the PC; the log is the first profile. Boot set: done. The Poco reached the Home Screen from `ios-boot.tar`; install and first boot fetched 2.59 GB (the cache 1.36 GB in 64 KB pieces, 1.23 GB of whole files in 8,845 files). App mode: not yet.
-5. Apple source.
+5. Apple source:
+   1. `slim mirror`, with a download limit (done).
+   2. `fwprep index` and reading files through it (done).
+   3. The index of iOS 27.2.1, made through the mirror; its files compared with the local archive (done).
+   4. The store reads from the IPSW: segments, their cache, and the preparation of the dyld cache by pieces.
+   5. The app makes the root from the index, and asks before the first download.
+   6. Test on the Galaxy S23 Ultra through the mirror, then straight from Apple.
 6. Profiles and background prefetch (done). `slim profile -o boot.profile FETCH.log...` joins a fetch log's ranges by file, in the order iOS first used them; `recipes/boot.profile` is from the boot and TestIosBuid's first launch (14,940 runs, 2.17 GB). At start the store fetches the profile in 1 MiB pieces, four at a time, while iOS boots; while ikernel's own requests are being fetched, one piece at a time goes on. A range being fetched is claimed, and a fetch overlapping it waits for it. When all of it is there the profile becomes `store.prefetch.done`. Prefetched lines in the fetch log have a seventh column, `prefetch`, which `slim profile` leaves out. On the Poco, the first boot reached the Home Screen in about 4 minutes, from about 8: the prefetch fetched 1.43 GB in 126 s, iOS waited on the network only in the first 100 s, and the rest is iOS's own first start.
+7. Lazy names (done). On a computer, thinning the package's root and then listing every folder gave the same 123,670 entries back. The Poco's installed iOS was thinned and three apps opened ([numbers](optimizations.md#what-the-files-themselves-take)). A fresh install of a package made with `-names` is not tested yet.
 
 ## Limits
 

@@ -61,6 +61,7 @@
 #include "darwin.h"
 #include "download.h"
 #include "lazy.h"
+#include "names.h"
 #include "loader.h"
 #include "lock.h"
 #include "log.h"
@@ -1904,6 +1905,7 @@ Sys do_getdirentries64(const uint64_t* a) {
     }
   } else {
     int e = 0;
+    names::listing_fd(fd);
     n = bsd_fd::getdirentries64(fd, gp<uint8_t>(a[1]), a[2], a[3] ? &base : nullptr, &e);
     if (n < 0) return Sys::fail(e);
   }

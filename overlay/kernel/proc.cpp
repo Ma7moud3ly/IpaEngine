@@ -46,6 +46,7 @@
 #include "ipc.h"
 #include "kevent.h"
 #include "lazy.h"
+#include "names.h"
 #include "loader.h"
 #include "log.h"
 #include "maps_reader.h"
@@ -1142,6 +1143,7 @@ static void publish_dyld(const loader::Image& dyld, bool notify_exec) {
     auto dir_has_dylib = [](const char* gdir) -> bool {
       char hp[path::kMax];
       if (path::resolve(gdir, true, hp) != 0) return false;
+      names::listing(hp);
       DIR* dir = opendir(hp);
       if (!dir) return false;
       bool found = false;

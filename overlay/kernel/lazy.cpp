@@ -21,6 +21,7 @@
 #include "loader.h"
 #include "log.h"
 #include "memobj.h"
+#include "names.h"
 #include "path.h"
 #include "vm.h"
 
@@ -296,67 +297,29 @@ void note_use(const char* host_path, uint64_t off, uint64_t len, uint64_t size) 
 // Asks the store for [off, off + len) of the file, and waits for it. Only system calls: it
 // runs in the fault handler. Called with g_busy held (the request's buffer is shared).
 bool need(const char* host_path, uint64_t off, uint64_t len) {
-  int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-  if (s < 0) return false;
-  sockaddr_un a{};
-  a.sun_family = AF_UNIX;
-  memcpy(a.sun_path, g_sock, sizeof g_sock);
-  timeval wait{300, 0};
-  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
-  bool ok = false;
-  if (connect(s, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0) {
-    static char req[path::kMax + 64];
-    char* p = put(req, "need ");
-    p = put_dec(p, off);
-    *p++ = ' ';
-    p = put_dec(p, len);
-    *p++ = ' ';
-    p = put(p, host_path);
-    *p++ = '\n';
-    size_t n = static_cast<size_t>(p - req), sent = 0;
-    while (sent < n) {
-      ssize_t w = write(s, req + sent, n - sent);
-      if (w <= 0 && errno != EINTR) break;
-      if (w > 0) sent += static_cast<size_t>(w);
-    }
-    char reply[64];
-    size_t got = 0;
-    while (sent == n && got < sizeof reply - 1) {
-      ssize_t r = read(s, reply + got, sizeof reply - 1 - got);
-      if (r < 0 && errno == EINTR) continue;
-      if (r <= 0) break;
-      got += static_cast<size_t>(r);
-      if (memchr(reply, '\n', got)) break;
-    }
-    reply[got] = 0;
-    ok = got >= 3 && memcmp(reply, "ok\n", 3) == 0;
-    if (!ok) logf("ikernel: the store did not fetch %s @%llu+%llu: %s", host_path, (unsigned long long)off,
-                  (unsigned long long)len, got ? reply : "no answer");
-  } else {
+  static char req[path::kMax + 64];
+  char* p = put(req, "need ");
+  p = put_dec(p, off);
+  *p++ = ' ';
+  p = put_dec(p, len);
+  *p++ = ' ';
+  p = put(p, host_path);
+  *p++ = '\n';
+  char reply[64];
+  const long got = names::ask(g_sock, req, static_cast<size_t>(p - req), reply, sizeof reply);
+  if (got < 0) {
     logf("ikernel: no store at %s for %s: %s", g_sock, host_path, strerror(errno));
+    return false;
   }
-  close(s);
-  return ok;
+  if (got >= 3 && memcmp(reply, "ok\n", 3) == 0) return true;
+  logf("ikernel: the store did not fetch %s @%llu+%llu: %s", host_path, (unsigned long long)off,
+       (unsigned long long)len, got ? reply : "no answer");
+  return false;
 }
 
 // The root's file p, other than the cache's and the Data volume's: the files fetched lazily.
-// An app's folder is both /data/data/PKG and /data/user/0/PKG.
 bool lazy_file(const char* p) {
-  const char* root = path::root();
-  size_t n = strlen(root);
-  const char* rel = nullptr;
-  if (!strncmp(p, root, n) && p[n] == '/') {
-    rel = p + n;
-  } else {
-    static const char kData[] = "/data/data/", kUser[] = "/data/user/0/";
-    const char* other = nullptr;
-    size_t skip = 0;
-    if (!strncmp(root, kData, sizeof kData - 1)) other = kUser, skip = sizeof kData - 1;
-    else if (!strncmp(root, kUser, sizeof kUser - 1)) other = kData, skip = sizeof kUser - 1;
-    size_t on = other ? strlen(other) : 0, rest = n - skip;
-    if (other && !strncmp(p, other, on) && !strncmp(p + on, root + skip, rest) && p[on + rest] == '/')
-      rel = p + on + rest;
-  }
+  const char* rel = names::in_root(p);
   return rel && strncmp(rel, "/private/var/", 13) != 0 && !strstr(rel, "/com.apple.dyld/dyld_shared_cache");
 }
 
@@ -523,6 +486,7 @@ void start() {
   char rec[path::kMax];
   g_record = g_on && beside("store.record", rec, sizeof rec) && access(rec, F_OK) == 0 &&
              beside("store-use.log", g_use_log, sizeof g_use_log);
+  if (g_on) names::start(g_sock);
   if (g_on) logf("ikernel: lazy store at %s%s", g_sock, g_record ? " (recording uses)" : "");
 }
 

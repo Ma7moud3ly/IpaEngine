@@ -25,6 +25,7 @@ add_executable(ikernel
   kernel/loader.cpp
   kernel/pacga.cpp
   kernel/lazy.cpp
+  kernel/names.cpp
   kernel/timeline.cpp
   kernel/commpage.cpp
   kernel/counter.cpp

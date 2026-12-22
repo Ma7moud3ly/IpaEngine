@@ -36,7 +36,7 @@ yet, so for now this is how iOS gets onto the phone.
 3. Pack the root the phone starts with (Git Bash):
 
    ```
-   tools/slim/slim.exe pack -tar ios/ios-27.2.1-iPhone14,7-system.tar -pages tools/slim/recipes/boot.json -block 64K -small 0 -langs en -o ios/ios-boot-en.tar
+   tools/slim/slim.exe pack -tar ios/ios-27.2.1-iPhone14,7-system.tar -pages tools/slim/recipes/boot.json -block 64K -small 0 -langs en -skip tools/slim/recipes/unused.txt -names -o ios/ios-boot-en.tar
    ```
 
 4. Serve the archive, and leave it running:
@@ -64,6 +64,20 @@ adb shell run-as ma7moud3ly.ipaengine sh -c "'rm -rf files/root files/disks'"
 ```
 
 Then run step 5 again.
+
+## Making an installed iOS smaller
+
+`slim thin` turns the files of an installed iOS that hold no data yet into a list, as `pack -names`
+does ([lazy names](lazy-store.md#lazy-names)). The app on the phone must be a build with lazy names,
+and must not run meanwhile (Git Bash):
+
+```
+export MSYS_NO_PATHCONV=1
+adb shell am force-stop ma7moud3ly.ipaengine
+adb push tools/slim/slim /data/local/tmp/ipa-slim
+adb shell "run-as ma7moud3ly.ipaengine sh -c 'cp /data/local/tmp/ipa-slim files/ipa-slim && chmod 755 files/ipa-slim && files/ipa-slim thin -C files; rm -f files/ipa-slim'"
+adb shell rm -f /data/local/tmp/ipa-slim
+```
 
 ## Measuring what a phone has
 

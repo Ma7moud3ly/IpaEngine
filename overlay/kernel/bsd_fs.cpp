@@ -32,6 +32,7 @@
 #include "download.h"
 #include "loader.h"
 #include "lazy.h"
+#include "names.h"
 #include "log.h"
 #include "memobj.h"
 #include "path.h"
@@ -374,6 +375,7 @@ int clone_entry(char* src, char* dst, bool own, CloneScratch& scratch, int depth
   } else if (S_ISDIR(st.st_mode)) {
     if (depth > 64) return d::ELOOP_;
     if (mkdir(dst, (st.st_mode & 07777) | 0700) != 0) return d::err(errno);
+    names::listing(src);
     DIR* dir = opendir(src);
     if (!dir) return d::err(errno);
     const size_t slen = strlen(src), dlen = strlen(dst);
@@ -858,6 +860,7 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
         case 0x1: o.put32(static_cast<uint32_t>(st.st_nlink)); break;
         case 0x2: {
           uint32_t n = 0;
+          names::listing(host_path);
           if (DIR* dd = opendir(host_path)) {
             while (dirent* e = readdir(dd))
               if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) ++n;
@@ -2981,6 +2984,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       }
       char dir_host[path::kMax];
       if ((e = path::resolve(dir_guest, true, dir_host))) { *out = Sys::fail(e); return true; }
+      names::listing_fd(dfd);
       char ch[path::kMax], cg[path::kMax];
       const size_t hlen = strlen(dir_host);
       const size_t glen = (dir_guest[0] == '/' && dir_guest[1] == '\0') ? 0 : strlen(dir_guest);

@@ -8,12 +8,12 @@ Android 12) with iOS 27.2.1, December 2026.
 
 | | iDroid | IpaEngine |
 |---|---|---|
-| Free storage | 50 GB | about 2 GB |
+| Free storage | 50 GB | about 2.5 GB |
 | Installing an app, iOS running | about a minute | 2 to 4 s |
 | iOS stopped, until the app starts | 54.7 s | 20.5 s |
 | Kernel, without pointer authentication | Linux 4.19 | Linux 4.14 |
 
-## 1. Storage: from 50 GB to 2 GB
+## 1. Storage: from 50 GB to 2.5 GB
 
 iOS's files are 22.8 GB. Booting to the Home Screen and running one app read 2.3 GB of them
 (`tools/measure/pages.md`, Galaxy S23 Ultra). The phone keeps that part only:
@@ -41,6 +41,39 @@ fresh install and the first launch of a small SwiftUI app:
 - **No iOS logs on disk.** `Kernel.java` turns them off and deletes old ones before each boot.
 
 The phone's use grows as apps touch new parts of iOS.
+
+### What the files themselves take
+
+On f2fs every file and folder takes 4 KB for its inode, an empty one too. `du` and Android's app
+size leave this out: 20,000 empty files took 82 MB of the Poco's storage, and `du` said 1 MB. The
+sizes above leave it out as well. All of iOS on the Poco, with three apps installed
+(22 December 2026):
+
+| Part | Size |
+|---|---|
+| The dyld cache | 0.98 GB |
+| Other system files and folders | 0.94 GB |
+| `private/var`: the apps, iOS's databases and caches | 0.50 GB |
+| Inodes of 306,279 files and folders | 1.25 GB |
+| **All** | **3.67 GB** |
+
+230,211 system files and 48,786 folders have never been used by anything: 1.32 GB, 0.58 GB of it
+Siri's. With 229,429 of the files moved away, iOS started and three apps opened: SwiftUI, Compose
+and Flutter.
+
+**Left out: Siri's files and other unneeded ones** (`slim pack -skip recipes/unused.txt`). Siri,
+legal documents, home automation, Watch faces, Memoji, Apple Intelligence and iWork import: 171,073
+files and folders that nothing used. Deleting them freed 718 MB on the Poco, from 3.67 to 2.95 GB,
+and the package went from 410 to 158 MB. Siri's 302 parts are out of `recipes/app.profile` as well.
+
+**Listed, not made: the other unused files** (`slim pack -names`). Another 113,119 files, links and
+folders are names in a 0.9 MB list. The store makes each one when iOS first looks for it, so an app
+that needs one still finds it. The package goes from 158 to 27 MB.
+
+On the Poco, `slim thin` turned 100,719 entries into names in 29 seconds. iOS and three apps
+(SwiftUI, Compose and Flutter) made 5,967 of them again. That leaves 380 MB saved, and iOS with the
+three apps takes about 2.5 GB, inodes included. TestIosBuid drew after 58 seconds at the first start,
+which made most of the entries, and after 47 at a later one; before, it took 50. Each is one run.
 
 ## 2. Streamed firmware: the lazy store
 

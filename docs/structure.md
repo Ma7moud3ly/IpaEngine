@@ -62,9 +62,11 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | File | What it does |
 |---|---|
 | `lazy.cpp`, `lazy.h` | The lazy store's side in ikernel: finds missing parts, waits for them, maps them |
+| `names.cpp`, `names.h` | Lazy names: asks the store for files and folders not made yet |
 | `timeline.cpp`, `timeline.h` | `--log time`: when each program starts and which services it talks to |
 | `loader.cpp`, `bsd.cpp`, `bsd_fs.cpp`, `bsd_sysctl.cpp`, `codesign.cpp`, `memobj.cpp`, `signals.cpp`, `trap.cpp`, `vm.cpp` (overrides) | Call `lazy.cpp` where iOS opens, reads, maps or runs a file |
 | `proc.cpp`, `ipc.cpp`, `iokit.cpp`, `log.h`, `main.cpp` (overrides) | Call `timeline.cpp` |
+| `path.cpp`, `path.h`, `darwin.cpp`, `bsd.cpp`, `bsd_fs.cpp`, `proc.cpp` (overrides) | Call `names.cpp` where iOS looks up a path or lists a folder |
 | `identity.cpp` (override) | The screen sizes iOS accepts |
 
 `overlay/CMakeLists.txt` (override) adds the new files to the build.
@@ -74,10 +76,13 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | File | What it does |
 |---|---|
 | `store.go`, `progress.go` | The lazy store: fetches, writes and prefetches parts; its progress |
+| `names.go` | Lazy names: makes files and folders from the list when ikernel asks |
 | `cache.go` (override), `lazypatch.go` | Rewrite the dyld cache's code for the phone's processor, missing parts included |
 | `launchd.go` (override), `board.go` | The list of programs iOS starts; app mode's, with ipa-board |
 | `siri.go` | Removes Siri's speech models |
 | `ranges.go`, `aea/ranges.go` | `fwprep ranges`: where files are inside Apple's IPSW |
+| `netindex.go` | `fwprep index`: every file's place in the IPSW, and reading a file through it |
+| `with-apfs.sh`, `go-apfs-locate.patch` | Our addition to the APFS reader, for the index |
 | `main.go` (override) | The commands |
 
 ## `overlay/guest/` and `overlay/scripts/`
@@ -98,7 +103,7 @@ to instead of Apple's SDK. `board/` also has the app's `Info.plist`.
 |---|---|
 | `overlay/` | `build.sh` (the APK), `stage.sh` (iDroid and the overlay in one tree), `check.sh` (overrides are up to date), `sync.sh` (a new iDroid version), `prebuilt.sh` (parts of iDroid's APK) |
 | `apk-builder/` | The Docker image the build runs in |
-| `slim/` | `slim`: `pack`, `unpack`, `send`, `scan`, `profile`, `serve` (`main.go`, `profile.go`, `serve.go`). `install-slim.sh` puts iOS on the phone. `index.py` writes the index of iOS's archive. `boot_set.py` lists what must be on the phone from the start |
+| `slim/` | `slim`: `pack`, `unpack`, `send`, `scan`, `profile`, `serve`, `mirror`, `thin` (`main.go`, `profile.go`, `serve.go`, `mirror.go`, `names.go`). `mirror` keeps what is downloaded from Apple and limits it. `install-slim.sh` puts iOS on the phone. `index.py` writes the index of iOS's archive. `boot_set.py` lists what must be on the phone from the start |
 | `slim/recipes/` | What to keep and prefetch: file names and byte ranges, no iOS data |
 | `measure/` | Scripts (`pages.sh`, `paths.py`, `sample.sh`, `cpu.sh`, `timeline.py`, `pages/`) and their results (`*.md`, with `*.txt`, `*.plist` and `*.json` beside them) |
 | `phone/` | `import-idroid-firmware.sh`: reuses iOS from an installed iDroid |
@@ -110,6 +115,7 @@ The recipes in `slim/recipes/`:
 |---|---|
 | `boot.json` | What must be on the phone before anything is fetched |
 | `app.profile` | What to prefetch for app mode (1.11 GB) |
+| `unused.txt` | Files and folders to leave out: Siri and others that no app used (`slim pack -skip`) |
 | `boot.profile` | What to prefetch for the Home Screen (2.17 GB) |
 | `app2-install.json` | What making the Data volume reads; `boot_set.py` takes it |
 

@@ -4,7 +4,7 @@
 
 # IpaEngine
 
-**Run iOS apps on Android. One tap, one app, about 2 GB.**
+**Run iOS apps on Android. One tap, one app, about 2.5 GB.**
 
 Import an `.ipa`, tap it, and it opens like any Android app.<br>
 **No full iOS. No emulator. No app farm. No TestFlight.** Just the parts of iOS your app uses, running natively on your own phone.
@@ -53,7 +53,7 @@ IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what r
 
 | | iDroid | IpaEngine |
 | --- | --- | --- |
-| **Free storage** | 50 GB | about 2 GB |
+| **Free storage** | 50 GB | about 2.5 GB |
 | **iOS on the phone** | the whole system, unpacked before the first boot | only the parts iOS has used, fetched the first time it touches them |
 | **What starts** | all of iOS | your app and the services it needs |
 | **Time until the app starts** (iOS stopped) | 54.7 s, after SpringBoard | 20.5 s, with ipa-board |
@@ -63,8 +63,8 @@ IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what r
 | **Opening an app** | from the Home Screen inside iOS | from an Android app list, or its own Android home-screen shortcut |
 | **Kernel** | Linux 4.19+ (without pointer authentication) | Linux 4.14+ (without pointer authentication) |
 
-Storage and times are measured on a Poco X3 NFC (Snapdragon 732G, Adreno 618, Linux 4.14): 2.06 GB of app data after
-a fresh install and the first launch of a small SwiftUI app. Install times are for apps of 0.2 to 60 MB, with iDroid's
+Storage and times are measured on a Poco X3 NFC (Snapdragon 732G, Adreno 618, Linux 4.14): 2.5 GB of storage with
+three small apps installed. Install times are for apps of 0.2 to 60 MB, with iDroid's
 installer and with ours in the same iOS; just after iOS starts, ours takes longer (16 to 40 s).
 
 ## How IpaEngine works
@@ -115,7 +115,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 | **Processor** | arm64 with LSE atomics |
 | **Kernel** | Linux 4.14+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (as iDroid). |
 | **Memory** | 6 GB RAM, as iDroid |
-| **Free storage** | about 2 GB, plus your apps |
+| **Free storage** | about 2.5 GB, plus your apps |
 | **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 618 is tested. |
 | **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. |
 | **Firmware** | iOS 27.2.1 for iPhone 14 (Apple's software, under Apple's license) |

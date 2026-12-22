@@ -112,9 +112,11 @@ them.
 
 | File | Our change |
 |---|---|
-| `CMakeLists.txt` | Builds `kernel/lazy.cpp` and `kernel/timeline.cpp` into ikernel. |
-| `kernel/bsd.cpp` | Lazy store hooks: file opens, reads, mmap, munmap, fork. |
-| `kernel/bsd_fs.cpp` | Completes a lazy file before it is copied or renamed. |
+| `CMakeLists.txt` | Builds `kernel/lazy.cpp`, `kernel/names.cpp` and `kernel/timeline.cpp` into ikernel. |
+| `kernel/bsd.cpp` | Lazy store hooks: file opens, reads, mmap, munmap, fork; lazy names before a folder is listed. |
+| `kernel/bsd_fs.cpp` | Completes a lazy file before it is copied or renamed; lazy names before a folder is listed, counted or copied. |
+| `kernel/path.cpp`, `kernel/path.h` | A path that is not there is asked for if it is a lazy name. |
+| `kernel/darwin.cpp` | The link count of a folder with lazy names. |
 | `kernel/bsd_sysctl.cpp` | Fetches missing cache pages read by a copy-in. |
 | `kernel/codesign.cpp` | Completes a lazy file's code signature. |
 | `kernel/identity.cpp` | Accepts phone screens down to 16:9. |
@@ -124,20 +126,21 @@ them.
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
 | `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. |
-| `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording. |
+| `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names. |
 | `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. |
 | `kernel/trap.cpp` | Retries a syscall that got EFAULT on a missing cache page. |
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. |
 | `tools/fwprep/main.go` | Adds the `ranges` and `store` commands, and `cache -cpu-only`. |
 | `tools/fwprep/cache.go` | `cache -cpu-only`: only the code rewrites for the phone's CPU. Before the boot job adds new code patches, fetches their bytes from the lazy store (`lazypatch.go`). |
 | `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs; SpringBoard's job runs ipa-board (`board.go`). In every mode, no Siri speech models (`siri.go`). |
+| `tools/fwprep/with-apfs.sh` | Applies `go-apfs-locate.patch` too, for `fwprep index`. |
 | `scripts/build-apk.sh` | Packs `ipa-launch`, `ipa-register.dylib` and `IPABoard.app`; renames the package to `APP_ID`. |
 | `guest/installer/entitlements.plist` | Lets `idroid-installd` read an app's records from installd and register them with Launch Services. |
 | `app/.../MainActivity.java` | App mode keeps Android's bars; back opens the home screen. Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). |
 | `app/.../Device.java` | App mode: iOS's screen is the space between the bars. |
 | `app/.../PhoneDisplay.java` | Screens between the bars, down to 16:9. |
 | `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`. |
-| `app/.../Kernel.java` | Turns off iOS's on-disk logs before each boot. |
+| `app/.../Kernel.java` | Turns off iOS's on-disk logs before each boot; deletes the lazy names' list with iOS. |
 | `app/.../Setup.java` | Accepts Linux 4.14 on phones without PAuth. |
 | `app/.../BootAnimation.java` | IpaEngine's logo while iOS starts; in app mode the app's icon and a bar (`StartScreen.java`). |
 | `app/res/.../ic_launcher*.xml` | IpaEngine's icon, written by `tools/brand/gen_icon.py`. |

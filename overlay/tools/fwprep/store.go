@@ -35,6 +35,8 @@ import (
 // there, the profile becomes store.prefetch.done.
 //
 // Its progress goes to store.progress beside the root (progress.go).
+//
+// "name HOSTPATH\n" and "list HOSTPATH\n" ask for entries that are not made yet (names.go).
 
 const (
 	seekData = 3
@@ -81,6 +83,14 @@ func storeCmd(args []string) error {
 		files:  map[string]*fileClaims{},
 		words:  map[string][]byte{},
 	}
+	nl, err := os.OpenFile(filepath.Join(filepath.Dir(r), "store-names.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer nl.Close()
+	if s.names, err = openNames(r, nl); err != nil {
+		return fmt.Errorf("%s: %w", namesFile, err)
+	}
 	s.prog.path = filepath.Join(filepath.Dir(r), "store.progress")
 	go s.prog.run()
 	os.Remove(*sock)
@@ -126,6 +136,8 @@ type store struct {
 	words   map[string][]byte // the source's 16 KiB pages read for the rewrite, by "name@page"
 
 	prog storeProgress
+
+	names *names // nil without root.names.gz
 }
 
 // rootNames are the root's path and, on Android, its other name: an app's folder is both
@@ -159,7 +171,12 @@ func (s *store) serve(c net.Conn) {
 	if err != nil {
 		return // a probe: ikernel looks for the store at boot
 	}
-	f := strings.SplitN(strings.TrimSuffix(line, "\n"), " ", 4)
+	line = strings.TrimSuffix(line, "\n")
+	if verb, p, _ := strings.Cut(line, " "); verb == "name" || verb == "list" {
+		answer(c, s.nameRequest(verb, filepath.Clean(p)))
+		return
+	}
+	f := strings.SplitN(line, " ", 4)
 	if len(f) != 4 || f[0] != "need" {
 		fmt.Fprintf(c, "err %d\n", syscall.EINVAL)
 		return
@@ -174,12 +191,40 @@ func (s *store) serve(c net.Conn) {
 	if err := s.need(p, off, n); err != nil {
 		s.prog.failed()
 		fmt.Fprintf(os.Stderr, "store: %s @%d+%d: %v\n", p, off, n, err)
-		e := syscall.EIO
-		errors.As(err, &e)
-		fmt.Fprintf(c, "err %d\n", int(e))
+		answer(c, err)
 		return
 	}
-	io.WriteString(c, "ok\n")
+	answer(c, nil)
+}
+
+// answer tells ikernel "ok" or "err ERRNO".
+func answer(c io.Writer, err error) {
+	if err == nil {
+		io.WriteString(c, "ok\n")
+		return
+	}
+	e := syscall.EIO
+	errors.As(err, &e)
+	fmt.Fprintf(c, "err %d\n", int(e))
+}
+
+// nameRequest makes the entry at the host path p, or, for "list", the folder's entries.
+func (s *store) nameRequest(verb, p string) error {
+	name, ok := s.name(p)
+	if !ok || s.names == nil {
+		return syscall.EINVAL
+	}
+	rel := strings.TrimPrefix(name, "root/")
+	var err error
+	if verb == "list" {
+		err = s.names.list(rel)
+	} else {
+		err = s.names.make(rel)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(os.Stderr, "store: %s %s: %v\n", verb, p, err)
+	}
+	return err
 }
 
 // A file's ranges being fetched: each hole is claimed before it is fetched, and a fetch of a
@@ -249,6 +294,9 @@ func (s *store) need(p string, off, n int64) error {
 // fill fetches the holes of p in [off, off+n), and gives how much it fetched.
 func (s *store) fill(p string, off, n int64, ahead bool) (int64, error) {
 	f, err := os.OpenFile(p, os.O_RDWR, 0)
+	if errors.Is(err, os.ErrNotExist) && s.names != nil && s.nameRequest("name", p) == nil {
+		f, err = os.OpenFile(p, os.O_RDWR, 0)
+	}
 	if err != nil {
 		return 0, err
 	}

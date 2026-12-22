@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# IpaEngine's follow-up to github.com/blacktop/go-apfs v1.0.34 (Apache-2.0), for fwprep index:
+# where a file's contents lie in the image, without reading them.
+
+--- a/reader.go
++++ b/reader.go
+@@ -113,7 +113,10 @@
+ 	summed      bool
+ }
+ 
+-type record struct{ key, value []byte }
++type record struct {
++	key, value []byte
++	at         int64 // the value's offset in the image, set by collect
++}
+ 
+ func (r record) object() uint64 { return le.Uint64(r.key) & types.OBJ_ID_MASK }
+ func (r record) kind() uint64   { return le.Uint64(r.key) >> types.OBJ_TYPE_SHIFT }
+@@ -411,7 +414,7 @@
+ 		if ks < 8 || ko+ks > valueEnd-keyBase || vo > valueEnd-keyBase || vs > vo {
+ 			return node, fmt.Errorf("invalid APFS record bounds")
+ 		}
+-		node.records = append(node.records, record{data[keyBase+ko : keyBase+ko+ks], data[valueEnd-vo : valueEnd-vo+vs]})
++		node.records = append(node.records, record{data[keyBase+ko : keyBase+ko+ks], data[valueEnd-vo : valueEnd-vo+vs], 0})
+ 	}
+ 	return node, nil
+ }
+@@ -480,6 +483,7 @@
+ 	if node.level == 0 {
+ 		for _, rec := range node.records {
+ 			if rec.treeID(physical) == object {
++				rec.at = int64(address)*readerBlockSize + int64(cap(block.data)-cap(rec.value))
+ 				result = append(result, rec)
+ 			}
+ 		}
+@@ -954,6 +958,140 @@
+ 	return file, nil
+ }
+ 
++// Extent is a range of the image, in bytes.
++type Extent struct{ Offset, Length int64 }
++
++// Location is where the image holds a file's contents. Method 0 is the contents themselves;
++// other methods are decmpfs types, whose stream is the com.apple.decmpfs attribute (header
++// included) or, for the types that keep the data there, the resource fork.
++type Location struct {
++	Mode     fs.FileMode
++	UID, GID uint32
++	Size     int64 // the contents', decompressed
++	Method   uint32
++	Stream   []Extent
++}
++
++// Locate finds the contents of the file with inode number id and reads none of them: only
++// metadata, and the header of a com.apple.decmpfs attribute stored in a stream.
++func (r *Reader) Locate(id uint64) (*Location, error) {
++	records, err := r.records(id, false)
++	if err != nil {
++		return nil, err
++	}
++	var inode []byte
++	var compression, resource *xattr
++	var compressionAt int64
++	var extents []readerExtent
++	for _, rec := range records {
++		switch rec.kind() {
++		case kindInode:
++			inode = rec.value
++		case kindXattr:
++			name, value, err := parseXattr(rec)
++			if err != nil {
++				return nil, err
++			}
++			switch name {
++			case types.XATTR_DECMPFS_EA_NAME:
++				compression, compressionAt = value, rec.at+4
++			case types.XATTR_RESOURCEFORK_EA_NAME:
++				resource = value
++			}
++		case kindFileExtent:
++			extent, err := parseExtent(rec)
++			if err != nil {
++				return nil, err
++			}
++			extents = append(extents, extent)
++		}
++	}
++	if len(inode) < 92 {
++		return nil, fmt.Errorf("APFS file has no valid inode")
++	}
++	loc := &Location{Mode: inodeMode(inode), UID: le.Uint32(inode[72:76]), GID: le.Uint32(inode[76:80])}
++	if compression == nil {
++		size, err := dstreamSize(inode)
++		if err != nil {
++			return nil, err
++		}
++		if private := le.Uint64(inode[8:]); size == 0 {
++			extents = nil
++		} else if private != id || (len(extents) == 0 && r.extentRoot != 0) {
++			if extents, err = r.extents(private); err != nil {
++				return nil, err
++			}
++		}
++		loc.Size = int64(size)
++		loc.Stream, err = r.locateExtents(extents, size)
++		return loc, err
++	}
++	var header [16]byte
++	if compression.flags&xattrEmbedded != 0 {
++		if copy(header[:], compression.data) < len(header) {
++			return nil, fmt.Errorf("invalid decmpfs header")
++		}
++		loc.Stream = []Extent{{compressionAt, int64(len(compression.data))}}
++	} else {
++		stream, err := r.streamFile(compression)
++		if err != nil {
++			return nil, err
++		}
++		if err := readFull(stream, header[:], 0); err != nil {
++			return nil, err
++		}
++		if loc.Stream, err = r.locateStream(compression); err != nil {
++			return nil, err
++		}
++	}
++	if le.Uint32(header[:]) != decmpfsMagic {
++		return nil, fmt.Errorf("invalid decmpfs header")
++	}
++	loc.Method, loc.Size = le.Uint32(header[4:]), int64(le.Uint64(header[8:]))
++	switch loc.Method {
++	case cmpAttrZlib, cmpAttrLZVN, cmpAttrUncompressed, cmpAttrLZFSE, cmpAttrLZBitmap:
++		return loc, nil
++	}
++	if resource == nil || resource.flags&xattrStream == 0 {
++		return nil, fmt.Errorf("missing APFS resource stream")
++	}
++	loc.Stream, err = r.locateStream(resource)
++	return loc, err
++}
++
++func (r *Reader) locateStream(x *xattr) ([]Extent, error) {
++	if len(x.data) < 48 {
++		return nil, io.ErrUnexpectedEOF
++	}
++	extents, err := r.extents(le.Uint64(x.data))
++	if err != nil {
++		return nil, err
++	}
++	return r.locateExtents(extents, le.Uint64(x.data[8:]))
++}
++
++// locateExtents checks a stream's extents as extentFile does, and joins those that touch.
++func (r *Reader) locateExtents(extents []readerExtent, size uint64) ([]Extent, error) {
++	if _, err := r.extentFile(extents, size); err != nil {
++		return nil, err
++	}
++	var out []Extent
++	left := int64(size)
++	for _, e := range extents {
++		if left == 0 {
++			break
++		}
++		at, n := int64(e.physical)*readerBlockSize, min(int64(e.length), left)
++		if k := len(out) - 1; k >= 0 && out[k].Offset+out[k].Length == at {
++			out[k].Length += n
++		} else {
++			out = append(out, Extent{at, n})
++		}
++		left -= n
++	}
++	return out, nil
++}
++
+ // openCompressed opens a decmpfs file whose payload is either inline in the
+ // header attribute or chunked in the resource fork.
+ func (r *Reader) openCompressed(header []byte, resource *xattr) (*File, error) {

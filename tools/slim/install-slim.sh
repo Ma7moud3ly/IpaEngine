@@ -56,6 +56,11 @@ wait $UNPACK
 adb forward --remove tcp:$PORT
 rm -f "$LOG"
 adb shell run-as $PKG test -e files/root/sbin/launchd || { echo "install-slim: the unpack failed" >&2; exit 1; }
+if [ -z "$STORE" ] && adb shell run-as $PKG test -e files/root.names.gz; then
+  echo "install-slim: this package needs the store: run again with STORE=http://127.0.0.1:47124" >&2
+  adb shell run-as $PKG rm -rf files/root files/root.names.gz
+  exit 1
+fi
 
 echo "install-slim: rewriting the dyld cache for this processor"
 adb shell "run-as $PKG $LIB/libfwprep.so cache -cpu-only files/$DYLD"

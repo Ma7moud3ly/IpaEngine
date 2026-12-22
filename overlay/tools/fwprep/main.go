@@ -68,6 +68,8 @@ func main() {
 		err = sileoCmd(os.Args[2:])
 	case "ranges":
 		err = rangesCmd(os.Args[2:])
+	case "index":
+		err = indexCmd(os.Args[2:])
 	case "store":
 		err = storeCmd(os.Args[2:])
 	default:
@@ -99,6 +101,7 @@ func usage() {
        fwprep sileo tar DOWNLOADS > JB.tar
 
        fwprep ranges [-device MODEL] [-ipsw URL|PATH] [-o FILE] LIST
+       fwprep index [-device MODEL] [-ipsw URL|FILE] [-keys DIR] [-langs en,...] -o INDEX
        fwprep store -root DIR [-sock PATH] [-source URL] [-log FILE]`)
 	os.Exit(2)
 }

@@ -5,6 +5,7 @@
 //	slim unpack -C DIR [-listen ADDR] < SLIM.tar
 //	slim send -to ADDR SLIM.tar
 //	slim scan -C DIR [-min 64K] -o DATA.json
+//	slim mirror -url URL -cache FILE -limit MB (mirror.go)
 //
 // pack reads the full root's tar (as scripts/import-idroid-firmware.sh copies it) and page
 // measurements (tools/measure/pages), and writes a tar whose files carry only their data
@@ -24,6 +25,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -47,8 +49,12 @@ func main() {
 		err = scan(os.Args[2:])
 	case "serve":
 		err = serve(os.Args[2:])
+	case "mirror":
+		err = mirror(os.Args[2:])
 	case "profile":
 		err = profile(os.Args[2:])
+	case "thin":
+		err = thin(os.Args[2:])
 	default:
 		usage()
 	}
@@ -59,11 +65,13 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: slim pack -tar SYSTEM.tar -pages PAGES.json[,...] [-block 1M] [-small 64K] [-exec] [-langs en,...] -o SLIM.tar")
+	fmt.Fprintln(os.Stderr, "usage: slim pack -tar SYSTEM.tar -pages PAGES.json[,...] [-block 1M] [-small 64K] [-exec] [-langs en,...] [-skip LIST] [-names] -o SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim unpack -C DIR [-listen ADDR] < SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim send -to ADDR SLIM.tar")
 	fmt.Fprintln(os.Stderr, "       slim scan -C DIR [-min 64K] -o DATA.json")
 	fmt.Fprintln(os.Stderr, "       slim serve -tar SYSTEM.tar [-addr 127.0.0.1:47124]")
+	fmt.Fprintln(os.Stderr, "       slim mirror -url URL -cache FILE -limit MB [-addr 127.0.0.1:47125]")
+	fmt.Fprintln(os.Stderr, "       slim thin -C DIR")
 	fmt.Fprintln(os.Stderr, "       slim profile -o PROFILE FETCH.log...")
 	os.Exit(2)
 }
@@ -144,8 +152,9 @@ func parseSize(s string) (int64, error) {
 func pack(args []string) error {
 	var in, pagesArg, out string
 	var langs []string
+	var skip map[string]bool
 	block, small := int64(1<<20), int64(64<<10)
-	exec := false
+	exec, lazy := false, false
 	for i := 0; i < len(args); i++ {
 		next := func() string {
 			i++
@@ -168,8 +177,12 @@ func pack(args []string) error {
 			small, err = parseSize(next())
 		case "-exec":
 			exec = true
+		case "-names":
+			lazy = true
 		case "-langs":
 			langs = strings.Split(next(), ",")
+		case "-skip":
+			skip, err = readSkip(next())
 		default:
 			usage()
 		}
@@ -194,8 +207,35 @@ func pack(args []string) error {
 		return err
 	}
 	tr, tw := tar.NewReader(src), tar.NewWriter(dst)
-	var whole, partial, holes, files, dirs, links, dropped int
+	var whole, partial, holes, files, dirs, links, dropped, skipped int
 	var kept, size int64
+	// With -names, entries without data go to the list; a folder waits until something in it is
+	// kept.
+	var names []lazyName
+	waiting := map[string]*tar.Header{}
+	write := func(h *tar.Header) error {
+		var up []*tar.Header
+		for d := path.Dir(h.Name); d != "." && d != "/"; d = path.Dir(d) {
+			if w := waiting[d]; w != nil {
+				up = append(up, w)
+				delete(waiting, d)
+			}
+		}
+		for i := len(up) - 1; i >= 0; i-- {
+			if err := tw.WriteHeader(up[i]); err != nil {
+				return err
+			}
+		}
+		return tw.WriteHeader(h)
+	}
+	canWait := func(h *tar.Header) bool {
+		p := strings.TrimSuffix(strings.TrimPrefix(h.Name, "root/"), "/")
+		return lazy && strings.HasPrefix(h.Name, "root/") && canBeLazy(p, h.Linkname)
+	}
+	leave := func(kind byte, h *tar.Header, size int64) {
+		names = append(names, lazyName{kind, uint32(h.Mode) & 0o777, h.ModTime, size,
+			strings.TrimSuffix(strings.TrimPrefix(h.Name, "root/"), "/"), h.Linkname})
+	}
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -212,18 +252,26 @@ func pack(args []string) error {
 			dropped++
 			continue
 		}
+		if skips(skip, name) {
+			skipped++
+			continue
+		}
 		o := &tar.Header{Typeflag: h.Typeflag, Name: name, Linkname: h.Linkname, Mode: h.Mode,
 			ModTime: h.ModTime, Format: tar.FormatPAX}
 		switch h.Typeflag {
 		case tar.TypeDir:
 			dirs++
-			if err := tw.WriteHeader(o); err != nil {
+			if canWait(o) {
+				waiting[strings.TrimSuffix(name, "/")] = o
+			} else if err := write(o); err != nil {
 				return err
 			}
 			continue
 		case tar.TypeSymlink:
 			links++
-			if err := tw.WriteHeader(o); err != nil {
+			if canWait(o) {
+				leave('l', o, 0)
+			} else if err := write(o); err != nil {
 				return err
 			}
 			continue
@@ -264,7 +312,11 @@ func pack(args []string) error {
 			o.PAXRecords = map[string]string{"IPA.size": strconv.FormatInt(h.Size, 10), "IPA.map": strings.Join(m, ",")}
 		}
 		kept += n
-		if err := tw.WriteHeader(o); err != nil {
+		if n == 0 && canWait(o) {
+			leave('f', o, h.Size)
+			continue
+		}
+		if err := write(o); err != nil {
 			return err
 		}
 		if n == h.Size {
@@ -284,6 +336,22 @@ func pack(args []string) error {
 			at = s.off + s.n
 		}
 	}
+	for _, h := range waiting {
+		leave('d', h, 0)
+	}
+	if lazy {
+		b, err := encodeNames(names)
+		if err != nil {
+			return err
+		}
+		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: namesFile, Mode: 0o600, Size: int64(len(b)),
+			ModTime: time.Now(), Format: tar.FormatPAX}); err != nil {
+			return err
+		}
+		if _, err := tw.Write(b); err != nil {
+			return err
+		}
+	}
 	if err := tw.Close(); err != nil {
 		return err
 	}
@@ -292,10 +360,49 @@ func pack(args []string) error {
 	}
 	fmt.Printf("%d dirs, %d links, %d files (%.1f MB): %d whole, %d partial, %d holes only; data kept %.1f MB\n",
 		dirs, links, files, mb(size), whole, partial, holes, mb(kept))
+	if lazy {
+		fmt.Printf("%d entries only listed in %s\n", len(names), namesFile)
+	}
 	if langs != nil {
 		fmt.Printf("%d entries in other languages' .lproj folders left out\n", dropped)
 	}
+	if skip != nil {
+		fmt.Printf("%d entries of the -skip list left out\n", skipped)
+	}
 	return nil
+}
+
+// readSkip reads a list of files and folders, one path a line (recipes/unused.txt).
+func readSkip(file string) (map[string]bool, error) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	skip := map[string]bool{}
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimSuffix(strings.TrimRight(l, "\r"), "/"); l != "" {
+			skip[l] = true
+		}
+	}
+	return skip, nil
+}
+
+// skips tells whether name, or a folder it is in, is in skip.
+func skips(skip map[string]bool, name string) bool {
+	if skip == nil {
+		return false
+	}
+	for name = strings.TrimSuffix(name, "/"); name != ""; {
+		if skip[name] {
+			return true
+		}
+		i := strings.LastIndexByte(name, '/')
+		if i < 0 {
+			break
+		}
+		name = name[:i]
+	}
+	return false
 }
 
 // otherLang tells whether name is in a LANG.lproj folder of a language not in langs. Base is
@@ -405,6 +512,9 @@ func send(args []string) error {
 
 // extract writes the slim tar from in into dir.
 func extract(dir string, in io.Reader) (string, error) {
+	// Another root's: this one brings its own, or has none.
+	os.Remove(filepath.Join(dir, namesFile))
+	os.Remove(filepath.Join(dir, namesIndex))
 	tr := tar.NewReader(in)
 	type stamp struct {
 		path string

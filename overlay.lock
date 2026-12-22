@@ -44,3 +44,7 @@ app/src/dev/idroid/panel/PanelView.java	70f346fd19b23da5c680ebef16225568239a2f7e
 app/src/dev/idroid/panel/InstallActivity.java	d71a08cbf051fe0fcbd6c1663ad5ab03e44966ce
 guest/installer/entitlements.plist	e0abb7d25e50ccdb6e0a3e8634be12d01237a84c
 app/src/dev/idroid/panel/UpdateSite.java	af1c27fa4dd5fa791ad14aa2c88d798afd0fb74d
+tools/fwprep/with-apfs.sh	654b7f9be34c1be64cef322e242e211fd33f3140
+kernel/path.cpp	8025ae31f94096b933b7da7fd5e15fe50263a146
+kernel/path.h	0a5b8c13020d1dfefe20d3fc1f15820e43be87b4
+kernel/darwin.cpp	0dba798d3e54d2fb23d73941780952600447e7e7
