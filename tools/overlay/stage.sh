@@ -49,6 +49,9 @@ find "$T/app/res" -path '*/values*' -name '*.xml' -exec sed -i \
   -e 's/iDroid \(Assistant\|Clip\|helper\)/@KEEP@\1/g' \
   -e "s/iDroid/$APP_NAME/g" \
   -e 's/@KEEP@/iDroid /g' {} +
+# iDroid's version, for the settings: its tag without the "v", with what came after it.
+UPSTREAM_VERSION=$(git -C upstream/idroid describe --tags --always | sed 's/^v//')
+sed -i "s/\(name=\"upstream_version\"[^>]*>\)[^<]*/\1$UPSTREAM_VERSION/" "$T/app/res/values/strings-ipa.xml"
 # A renamed string that names a class (a class of the app's, after the package) is wrong.
 grep -rhoE "\"$APP_ID\.[A-Z][A-Za-z0-9_]*" "$T/app" | sort -u | while read -r s; do
   if [ -f "$T/app/src/dev/idroid/panel/${s##*.}.java" ]; then

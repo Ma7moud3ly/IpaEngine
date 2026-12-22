@@ -31,9 +31,11 @@
     <string name="home_uninstall">إزالة</string>
     <string name="home_uninstall_confirm">إزالة %1$s؟</string>
     <string name="home_uninstall_detail">سيُحذف التطبيق وبياناته. إذا كان النظام يعمل فسيتوقف.</string>
+    <string name="home_uninstall_shortcut">سيصبح اختصاره رماديًا. لا يسمح أندرويد بإزالته إلا لك: اضغط عليه مطولًا ثم اسحبه إلى «إزالة».</string>
     <string name="home_uninstalling">جارٍ إزالة %1$s…</string>
     <string name="home_uninstall_failed">تعذر حذف بعض ملفات التطبيق.</string>
     <string name="home_gone">هذا التطبيق لم يعد مثبتًا.</string>
+    <string name="home_gone_shortcut">أُزيل %1$s.</string>
 
     <string name="ipa_settings_general">عام</string>
     <string name="ipa_settings_stop">إيقاف النظام</string>
@@ -41,7 +43,7 @@
     <string name="ipa_settings_stop_confirm">سيتوقف النظام ويُغلق التطبيق. تبقى التطبيقات المثبتة وبياناتها.</string>
     <string name="ipa_settings_collecting">جارٍ جمع السجلات…</string>
     <string name="ipa_settings_about">حول التطبيق</string>
-    <string name="ipa_settings_upstream">مبني على iDroid</string>
+    <string name="ipa_settings_upstream">مبني على iDroid %1$s</string>
 
     <string name="install_title">جارٍ التثبيت</string>
     <string name="install_preparing">جارٍ التحضير…</string>

@@ -64,10 +64,12 @@
             <!-- A long press on the app's icon: the settings. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
-        <!-- A pinned shortcut's start: opens its app, with no screen of its own. -->
+        <!-- A pinned shortcut's start: opens its app, with no screen of its own. singleTask:
+             each tap starts it, also when a tap opened the task that is there. -->
         <activity
             android:name=".OpenActivity"
             android:exported="false"
+            android:launchMode="singleTask"
             android:theme="@android:style/Theme.NoDisplay" />
         <activity
             android:name=".IpaSettingsActivity"

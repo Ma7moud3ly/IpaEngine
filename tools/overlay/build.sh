@@ -10,13 +10,13 @@
 # artifacts/debug.keystore, which the first build makes. local.properties at the root (git
 # never tracks it) sets them, as Android projects do; an environment variable of the same
 # meaning wins over it.
-#   storeFile=C:/keys/release.jks       SIGN_KS        the keystore (.jks or .p12)
+#   storeFile=path/to/release.jks       SIGN_KS        the keystore (.jks or .p12)
 #   storePassword=...                   SIGN_KS_PASS   the keystore's password
 #   keyAlias=release                    SIGN_ALIAS     the key (default: the keystore's only one)
 #   keyPassword=...                     SIGN_KEY_PASS  the key's password (default storePassword)
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-# prop NAME: NAME's value in local.properties, with the file's escapes (C\:\\keys) undone.
+# prop NAME: NAME's value in local.properties, with the file's backslash escapes undone.
 prop() {
   [ -f "$ROOT/local.properties" ] || return 0
   sed -n "s/^[[:space:]]*$1[[:space:]]*[=:][[:space:]]*//p" "$ROOT/local.properties" | tail -1 |
@@ -37,10 +37,14 @@ OUT=${OUT:-$ROOT/out}
 export OUT
 sh "$ROOT/tools/overlay/stage.sh"
 APP_ID=${APP_ID:-ma7moud3ly.ipaengine}
-# The version: this repository's (its tags, or its commit) and the iDroid commit under it. The
-# code is the number of this repository's commits, which only grows.
-VERSION_NAME=${VERSION_NAME:-$(git -C "$ROOT" describe --tags --always --dirty)+idroid.$(git -C "$ROOT/upstream/idroid" rev-parse --short HEAD)}
+# The version: this repository's last tag ("v0.1.0" makes 0.1.0; 0.0 without one), with what
+# came after it. The update check (UpdateCheck.compare) reads the numbers before the first
+# "-". The code is the number of this repository's commits, which only grows.
 VERSION_CODE=${VERSION_CODE:-$(git -C "$ROOT" rev-list --count HEAD)}
+if [ -z "$VERSION_NAME" ]; then
+  VERSION_NAME=$(git -C "$ROOT" describe --tags --match 'v[0-9]*' --dirty 2>/dev/null | sed 's/^v//')
+  [ -n "$VERSION_NAME" ] || VERSION_NAME=0.0-$VERSION_CODE-g$(git -C "$ROOT" describe --always --exclude '*' --dirty)
+fi
 export VERSION_NAME VERSION_CODE
 # Docker takes Windows paths from Git Bash: pwd -W where there is one, and no path rewriting.
 TREE=$(cd "$OUT/tree" && { pwd -W 2>/dev/null || pwd; })

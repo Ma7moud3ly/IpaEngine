@@ -10,7 +10,11 @@ import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 
 import java.io.File;
@@ -34,6 +38,10 @@ final class IpaApps {
     static final String NONE = "-";
     /** The extra of a pinned shortcut's intent: the bundle ID OpenActivity opens. */
     static final String EXTRA_APP = "ipa";
+    /** The extra of a pinned shortcut's intent: whether its app is gone, and its icon grey. */
+    private static final String EXTRA_GONE = "gone";
+    /** A pinned shortcut's ID is this and the bundle ID. */
+    private static final String SHORTCUT = "ipa:";
 
     /** An installed app. */
     static final class App {
@@ -225,13 +233,14 @@ final class IpaApps {
      * Uninstalls `app`: stops iOS if it runs, deletes the app's bundle container and its data
      * containers, and asks ipa-board to rebuild Launch Services' database at the next boot
      * (root/private/var/idroid/ls-rebuild). App mode falls back to "no app" if it named it,
-     * and a pinned shortcut is disabled. Not on the main thread; false if a file stays.
+     * and a pinned shortcut turns grey. Not on the main thread; false if a file stays.
      */
     static boolean uninstall(Context c, App app) {
         if (Kernel.panelAnswers(c)) Kernel.restart(c);
         File container = app.bundle.getParentFile();
         File bundles = new File(root(c), "private/var/containers/Bundle/Application");
         if (container == null || !bundles.equals(container.getParentFile())) return false;
+        Bitmap icon = icon(app);  // for its shortcut
         boolean ok = FirmwareInstall.deleteTree(container);
         File[] data = new File(root(c), "private/var/mobile/Containers/Data/Application").listFiles();
         if (data != null) for (File d : data) {
@@ -253,19 +262,12 @@ final class IpaApps {
             android.util.Log.w("IpaApps", "cannot mark the uninstall", e);
             ok = false;
         }
-        ShortcutManager sm = c.getSystemService(ShortcutManager.class);
-        if (sm != null) {
-            try {
-                sm.disableShortcuts(Collections.singletonList(shortcutId(app.id)));
-            } catch (RuntimeException e) {
-                android.util.Log.w("IpaApps", "cannot disable the shortcut", e);
-            }
-        }
+        greyPin(c, app.id, icon);
         return ok;
     }
 
     private static String shortcutId(String id) {
-        return "ipa:" + id;
+        return SHORTCUT + id;
     }
 
     /**
@@ -278,7 +280,7 @@ final class IpaApps {
         if (sm == null || !sm.isRequestPinShortcutSupported()) return false;
         ShortcutInfo info = new ShortcutInfo.Builder(c, shortcutId(app.id))
                 .setShortLabel(app.name)
-                .setIcon(icon == null ? Icon.createWithResource(c, R.mipmap.ic_launcher) : adaptive(icon))
+                .setIcon(shortcutIcon(c, icon))
                 .setIntent(shortcutIntent(c, app.id))
                 .build();
         try {
@@ -296,23 +298,102 @@ final class IpaApps {
                 .putExtra(EXTRA_APP, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
-    /** Points the shortcuts pinned by an earlier version, which start HomeActivity, at OpenActivity. */
-    static void updatePins(Context c) {
+    /** The pinned shortcut of the app `id`, or null. */
+    private static ShortcutInfo pinned(Context c, String id) {
+        ShortcutManager sm = c.getSystemService(ShortcutManager.class);
+        if (sm == null) return null;
+        try {
+            for (ShortcutInfo s : sm.getPinnedShortcuts()) if (s.getId().equals(shortcutId(id))) return s;
+        } catch (RuntimeException e) {
+            android.util.Log.w("IpaApps", "cannot read the shortcuts", e);
+        }
+        return null;
+    }
+
+    static boolean isPinned(Context c, String id) {
+        return pinned(c, id) != null;
+    }
+
+    /** The name on the pinned shortcut of the app `id`, or null. */
+    static CharSequence pinnedName(Context c, String id) {
+        ShortcutInfo s = pinned(c, id);
+        return s == null ? null : s.getShortLabel();
+    }
+
+    /**
+     * Makes the pinned shortcuts match `apps`, the installed ones: the shortcut of an app that
+     * is gone turns grey, and an app installed again gets its own icon back. Both start
+     * OpenActivity. Not on the main thread.
+     */
+    static synchronized void syncPins(Context c, List<App> apps) {
         ShortcutManager sm = c.getSystemService(ShortcutManager.class);
         if (sm == null) return;
         try {
-            List<ShortcutInfo> old = new ArrayList<>();
             for (ShortcutInfo s : sm.getPinnedShortcuts()) {
+                if (!s.getId().startsWith(SHORTCUT)) continue;
+                String id = s.getId().substring(SHORTCUT.length());
+                App app = null;
+                for (App a : apps) if (a.id.equals(id)) app = a;
                 Intent i = s.getIntent();
-                String id = i == null ? null : i.getStringExtra(EXTRA_APP);
-                if (id == null || i.getComponent() == null
-                        || !HomeActivity.class.getName().equals(i.getComponent().getClassName())) continue;
-                old.add(new ShortcutInfo.Builder(c, s.getId()).setIntent(shortcutIntent(c, id)).build());
+                boolean opens = i != null && i.getComponent() != null
+                        && OpenActivity.class.getName().equals(i.getComponent().getClassName());
+                if (s.isEnabled() && opens && i.getBooleanExtra(EXTRA_GONE, false) == (app == null)) continue;
+                setPin(c, sm, id, app, app == null ? null : icon(app));
             }
-            if (!old.isEmpty()) sm.updateShortcuts(old);
         } catch (RuntimeException e) {
             android.util.Log.w("IpaApps", "cannot update the shortcuts", e);
         }
+    }
+
+    /** Turns the pinned shortcut of the app `id`, just uninstalled, into its grey `icon`. */
+    private static synchronized void greyPin(Context c, String id, Bitmap icon) {
+        ShortcutManager sm = c.getSystemService(ShortcutManager.class);
+        if (sm == null || !isPinned(c, id)) return;
+        try {
+            setPin(c, sm, id, null, icon);
+        } catch (RuntimeException e) {
+            android.util.Log.w("IpaApps", "cannot update the shortcut", e);
+        }
+    }
+
+    /** Updates a pinned shortcut: to `app`, or to an app that is gone if that is null. */
+    private static void setPin(Context c, ShortcutManager sm, String id, App app, Bitmap icon) {
+        sm.enableShortcuts(Collections.singletonList(shortcutId(id)));  // earlier versions disabled it
+        ShortcutInfo.Builder b = new ShortcutInfo.Builder(c, shortcutId(id))
+                .setIntent(shortcutIntent(c, id).putExtra(EXTRA_GONE, app == null));
+        if (app == null) b.setIcon(adaptive(grey(icon == null ? ownIcon(c) : icon)));
+        else b.setShortLabel(app.name).setIcon(shortcutIcon(c, icon));
+        if (!sm.updateShortcuts(Collections.singletonList(b.build())))
+            android.util.Log.w("IpaApps", "the shortcut of " + id + " was not updated");
+    }
+
+    private static Icon shortcutIcon(Context c, Bitmap icon) {
+        return icon == null ? Icon.createWithResource(c, R.mipmap.ic_launcher) : adaptive(icon);
+    }
+
+    /** IpaEngine's own icon on white. */
+    private static Bitmap ownIcon(Context c) {
+        Bitmap b = Bitmap.createBitmap(288, 288, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(b);
+        canvas.drawColor(Color.WHITE);
+        Drawable d = c.getDrawable(R.mipmap.ic_launcher);
+        d.setBounds(0, 0, b.getWidth(), b.getHeight());
+        d.draw(canvas);
+        return b;
+    }
+
+    /** `icon` without color, at half strength on white. */
+    private static Bitmap grey(Bitmap icon) {
+        Bitmap b = Bitmap.createBitmap(icon.getWidth(), icon.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(b);
+        canvas.drawColor(Color.WHITE);
+        ColorMatrix colors = new ColorMatrix();
+        colors.setSaturation(0);
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        paint.setColorFilter(new ColorMatrixColorFilter(colors));
+        paint.setAlpha(128);
+        canvas.drawBitmap(icon, 0, 0, paint);
+        return b;
     }
 
     private static Icon adaptive(Bitmap icon) {

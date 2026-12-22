@@ -2,7 +2,6 @@
 
 Galaxy S23 Ultra, iDroid's iOS 27.2.1 root, untrimmed daemons. Restart, then iDroid boot, Home Screen, test app open (about 100 s).
 Measured with `pages` (mincore), sampled while it ran: the dyld cache every second, the other files every 5 s (the first pass took 80 s).
-Results: `pages-watch-dyld.json`, `pages-watch-all.json`.
 
 | Part | Files read | Their size | Read |
 |---|---|---|---|

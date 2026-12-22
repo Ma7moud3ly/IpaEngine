@@ -5,6 +5,7 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+[ -f upstream/idroid/CMakeLists.txt ] || { echo "check.sh: no iDroid in upstream/idroid: run git submodule update --init" >&2; exit 1; }
 pin=$(git -C upstream/idroid rev-parse HEAD)
 stale=0
 grep -v '^#' overlay.lock | while IFS="$(printf '\t')" read -r path blob; do

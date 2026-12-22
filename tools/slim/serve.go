@@ -15,7 +15,7 @@ import (
 // serve answers HTTP range requests for the files of a full root's archive: GET /root/PATH
 // with a Range header gives those bytes of the file (a link is followed). It needs the
 // archive's index (SYSTEM.tar.index.json: each file's data offset and size, each link's
-// target), which fill_crashes.py writes. The phone reaches it through adb reverse; fwprep
+// target), which index.py writes. The phone reaches it through adb reverse; fwprep
 // store fetches from it.
 func serve(args []string) error {
 	var in, addr string
@@ -42,7 +42,7 @@ func serve(args []string) error {
 	}
 	raw, err := os.ReadFile(in + ".index.json")
 	if err != nil {
-		return fmt.Errorf("the archive's index: %w (fill_crashes.py writes it)", err)
+		return fmt.Errorf("the archive's index: %w (tools/slim/index.py writes it)", err)
 	}
 	var idx map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &idx); err != nil {

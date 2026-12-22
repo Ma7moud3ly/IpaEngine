@@ -43,3 +43,4 @@ app/src/dev/idroid/panel/VideoDecoderLink.java	2ea9e30d920612b40a0c0b8c8a6a6768b
 app/src/dev/idroid/panel/PanelView.java	70f346fd19b23da5c680ebef16225568239a2f7e
 app/src/dev/idroid/panel/InstallActivity.java	d71a08cbf051fe0fcbd6c1663ad5ab03e44966ce
 guest/installer/entitlements.plist	e0abb7d25e50ccdb6e0a3e8634be12d01237a84c
+app/src/dev/idroid/panel/UpdateSite.java	af1c27fa4dd5fa791ad14aa2c88d798afd0fb74d

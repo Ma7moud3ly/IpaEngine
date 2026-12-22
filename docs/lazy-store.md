@@ -65,7 +65,7 @@ A host process the app starts before iOS boots (`LazyStore.java`, called first i
 
 ### Sources
 
-1. **The PC (development).** `slim serve` answers HTTP range requests (`GET /root/PATH`) for the full root's files from `ios-27.2.1-iPhone14,7-system.tar` and its index (`.index.json`, written by `fill_crashes.py`). The phone reaches it through `adb reverse tcp:47124 tcp:47124`.
+1. **The PC (development).** `slim serve` answers HTTP range requests (`GET /root/PATH`) for the full root's files from `ios-27.2.1-iPhone14,7-system.tar` and its index (`.index.json`, written by `tools/slim/index.py`). The phone reaches it through `adb reverse tcp:47124 tcp:47124`.
 2. **Apple.** Byte-range requests to the IPSW on Apple's servers, decrypted (AEA) and read through the disk image and APFS, as `fwprep ranges` already maps them (`tools/fwprep/ranges.go`, `localipsw.go`, `udif.go`, `aea/`). The store then needs all of the cache's preparation for a piece, not only the processor rewrite: the slide (`applySlideV5`), `rewriteTpidrro` and the code patches.
 
 ## Boot set
@@ -79,9 +79,9 @@ What is unpacked at install, before any fetch, and must never be fetched:
 `tools/slim/boot_set.py` lists it (`tools/slim/recipes/boot.json`: 3.3 MB of the cache, 21 other files), and `slim pack` builds the root from it; prefetch profiles add to it:
 
 ```
-python tools/slim/boot_set.py "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" --loader overlay/kernel/loader.cpp --files tools/slim/recipes/app2-install.json -o tools/slim/recipes/boot.json
-tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages tools/slim/recipes/boot.json -block 64K -small 0 -o D:/ipa-runtime/ios-boot.tar
-tools/slim/slim.exe pack -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar" -pages tools/slim/recipes/boot.json -block 64K -small 0 -langs en -o D:/ipa-runtime/ios-boot-en.tar
+python tools/slim/boot_set.py ios/ios-27.2.1-iPhone14,7-system.tar --loader overlay/kernel/loader.cpp --files tools/slim/recipes/app2-install.json -o tools/slim/recipes/boot.json
+tools/slim/slim.exe pack -tar ios/ios-27.2.1-iPhone14,7-system.tar -pages tools/slim/recipes/boot.json -block 64K -small 0 -o ios/ios-boot.tar
+tools/slim/slim.exe pack -tar ios/ios-27.2.1-iPhone14,7-system.tar -pages tools/slim/recipes/boot.json -block 64K -small 0 -langs en -o ios/ios-boot-en.tar
 ```
 
 The root holds 14.2 MB of data; the tar is 535 MB, nearly all of it the headers of 245,299 folders and 256,404 files. `ios-boot-en.tar` (`-langs en`, other languages' `.lproj` folders left out) is 410 MB, with 52,939 folders and 239,056 files. On f2fs each folder takes at least 4 KB.
@@ -100,27 +100,9 @@ Pieces stay as written: plain, in the file. Compression on the phone (pieces kep
 
 ## Running it
 
-The APK, built from the overlay (Git Bash; [overlay.md](overlay.md)):
-
-```
-sh tools/overlay/build.sh
-```
+[slim-ios.md](slim-ios.md) has the steps, with the computer as the source.
 
 The GPU library must have the Adreno 618 patch: iDroid's has it since v0.11.0. Without it the Adreno 618 has no Metal device: the Home Screen draws on the CPU, and apps that need Metal stop at launch.
-
-With that APK and `slim`, in Git Bash:
-
-```
-tools/slim/slim.exe serve -tar "D:/ipa-runtime/ios-27.2.1-iPhone14,7-system.tar"
-```
-
-Then, in another window, a clean install of the boot root:
-
-```
-adb shell am force-stop ma7moud3ly.ipaengine
-adb shell run-as ma7moud3ly.ipaengine sh -c "'rm -rf files/root files/disks'"
-STORE=http://127.0.0.1:47124 sh tools/slim/install-slim.sh D:/ipa-runtime/ios-boot.tar
-```
 
 `install-slim.sh` runs a store of its own while it makes the Data volume, sets up `adb reverse`, writes `files/store.source`, and copies the prefetch profile (`tools/slim/recipes/boot.profile`, or `PROFILE=FILE`; `PROFILE=none` for none) to `files/store.prefetch`. The `adb reverse` goes when the phone is unplugged: run `adb reverse tcp:47124 tcp:47124` again before opening the app. Turn on app mode as in the README, open the app, and watch `files/store-fetch.log`. While the prefetch runs, the app shows its progress (`files/store.progress`: done and total bytes of the profile, bytes fetched, the time of the last failed fetch, and whether the prefetch has ended).
 

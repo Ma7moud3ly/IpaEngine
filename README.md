@@ -9,7 +9,7 @@
 Import an `.ipa`, tap it, and it opens like any Android app.<br>
 **No full iOS. No emulator. No app farm. No TestFlight.** Just the parts of iOS your app uses, running natively on your own phone.
 
-[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](upstream/idroid/LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Android%20arm64-3DDC84?logo=android&logoColor=white)
 [![Based on iDroid](https://img.shields.io/badge/based%20on-iDroid%20v0.11.0-34C470)](https://github.com/tiann/iDroid)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
@@ -123,7 +123,8 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 ## Status
 
 > **Work in progress.** There is no release APK yet. Today iOS is prepared on a computer and served to the phone
-> over USB (`adb reverse`); fetching it straight from Apple's servers is the next step.
+> over USB ([docs/slim-ios.md](docs/slim-ios.md)). Fetching it straight from Apple's servers is the next step, and
+> makes the computer optional.
 
 - [x] Lazy store: iOS fetched on first use, from a computer
 - [x] Background prefetch from a recorded profile
@@ -148,33 +149,40 @@ overlay/            IpaEngine's files, laid over iDroid at build time (overlay.l
   app/              the Android app: app list, installer, settings, lazy store client
   kernel/           ikernel: faults and reads that wait for the lazy store
   guest/board/      ipa-board, the system app in SpringBoard's place
-  guest/applaunch/  ipa-launch, which opens the app when SpringBoard runs
+  guest/applaunch/  ipa-launch, the fallback for a build without ipa-board
   guest/installer/  ipa-register, which registers one app after an import
   tools/fwprep/     firmware preparation: the store, IPSW ranges, Siri and app-mode jobs
 tools/              build (overlay/, apk-builder/), slim iOS (slim/), measurements (measure/), phone/, brand/
 docs/               design notes
 ```
 
+Every file is described in [docs/structure.md](docs/structure.md).
+
 ## Building
 
-In Git Bash with Docker, from the repository's root:
+In Git Bash, with Docker:
 
 ```
+git clone https://github.com/Ma7moud3ly/IpaEngine.git
+cd IpaEngine
 git submodule update --init
 docker build -t ipa-apk-builder tools/apk-builder
-sh tools/overlay/prebuilt.sh prebuilt/v0.11.0/iDroid-v0.11.0.apk
+sh tools/overlay/prebuilt.sh path/to/iDroid-v0.11.0.apk
 sh tools/overlay/build.sh
 ```
 
 `prebuilt.sh` takes the Mac-built and GPU parts from the APK of the pinned iDroid release, which you download from
-iDroid's GitHub releases page. `build.sh` builds `out/ipa-engine.apk`. Getting iOS onto the phone, the slim system
-and the measurement tools are in [docs/building.md](docs/building.md).
+iDroid's GitHub releases page. `build.sh` builds `out/ipa-engine.apk`. Then get iOS onto the phone: for
+now from your computer, as in [docs/slim-ios.md](docs/slim-ios.md).
 
 ## Documentation
 
 | Document | What it covers |
 | --- | --- |
-| [docs/building.md](docs/building.md) | building the APK, the slim iOS system, app mode, `fwprep ranges` |
+| [docs/structure.md](docs/structure.md) | every folder and file, and where to change what |
+| [docs/optimizations.md](docs/optimizations.md) | what is smaller and faster than iDroid, how, and by how much |
+| [docs/building.md](docs/building.md) | building the APK, app mode, `fwprep ranges` |
+| [docs/slim-ios.md](docs/slim-ios.md) | optional: making a slim iOS on your computer and putting it on the phone |
 | [docs/overlay.md](docs/overlay.md) | how the overlay sits on iDroid, every override, moving to a new iDroid release |
 | [docs/lazy-store.md](docs/lazy-store.md) | fetching iOS on first use: faults, reads, the store, profiles |
 | [docs/ipa-board.md](docs/ipa-board.md) | the system app in SpringBoard's place |
@@ -183,7 +191,7 @@ and the measurement tools are in [docs/building.md](docs/building.md).
 ## Credits and license
 
 IpaEngine is based on [iDroid](https://github.com/tiann/iDroid) by tiann and contributors, and like iDroid it is free
-software under the GNU GPL, version 3 or later ([LICENSE](upstream/idroid/LICENSE)). It is not made or endorsed by the
+software under the GNU GPL, version 3 or later ([LICENSE](LICENSE)). It is not made or endorsed by the
 iDroid project, Apple or Google.
 
 The logo's Android robot is reproduced or modified from work created and shared by Google and used according to terms

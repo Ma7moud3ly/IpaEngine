@@ -7,7 +7,7 @@ package main
 //
 //	fwprep ranges [-device MODEL] [-ipsw URL|PATH] [-o ranges.json] LIST
 //
-// LIST has a root-relative path a line, or "SIZE<TAB>PATH" as in all-files.txt. Paths
+// LIST has a root-relative path a line, or "SIZE<TAB>PATH". Paths
 // under the OS cryptex's place in the root are looked up in the cryptex image, the rest
 // in the System volume's. Metadata (the zip directory, AEA headers, APFS trees,
 // compression tables) is fetched; file contents are only mapped to the AEA segments

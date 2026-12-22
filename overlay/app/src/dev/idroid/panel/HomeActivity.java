@@ -32,7 +32,7 @@ import java.util.List;
  * and with a menu to pin it to Android's launcher or uninstall it, and Import IPA, which picks
  * IPA files and installs them (InstallActivity, Installer). A phone not set up yet goes to
  * IpaSetupActivity first. OpenActivity starts it with IpaApps.EXTRA_APP for an app it cannot
- * open at once: it opens that app and closes.
+ * open at once: it opens that app and closes, or says that the app is gone.
  */
 public final class HomeActivity extends Activity {
     private static final int ASK_NOTIFICATIONS = 1;
@@ -56,7 +56,6 @@ public final class HomeActivity extends Activity {
             return;
         }
         if (openPinned(getIntent())) return;
-        new Thread(() -> IpaApps.updatePins(this), "update-pins").start();
         look = look();
         ui = new Ui(this);
         LinearLayout root = new LinearLayout(this);
@@ -101,6 +100,7 @@ public final class HomeActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
         if (saved == null) install(getIntent());
+        UpdateCheck.onLaunch(this);  // a newer release on GitHub: offered in a dialog
     }
 
     @Override
@@ -131,19 +131,25 @@ public final class HomeActivity extends Activity {
         return ThemePrefs.mode(this) + " " + AppLanguage.saved(this);
     }
 
-    /** A start with EXTRA_APP: opens that app and finishes; false for any other start. */
+    /**
+     * A start with EXTRA_APP: opens that app and finishes, or says that it is gone and leaves
+     * the screen below, or a new home screen; false for any other start.
+     */
     private boolean openPinned(Intent intent) {
         String id = intent == null ? null : intent.getStringExtra(IpaApps.EXTRA_APP);
         if (id == null) return false;
         new Thread(() -> {
-            IpaApps.updatePins(this);
+            IpaApps.syncPins(this, IpaApps.list(this));
             IpaApps.App app = IpaApps.find(this, id);
+            CharSequence name = app == null ? IpaApps.pinnedName(this, id) : null;
             runOnUiThread(() -> {
                 if (app != null) {
                     IpaApps.open(this, app, true);
                     return;
                 }
-                Toast.makeText(this, R.string.home_gone, Toast.LENGTH_LONG).show();
+                Toast.makeText(this, name == null ? getString(R.string.home_gone)
+                        : getString(R.string.home_gone_shortcut, name), Toast.LENGTH_LONG).show();
+                if (isTaskRoot()) startActivity(new Intent(this, HomeActivity.class));
                 finish();
             });
         }, "open-pinned").start();
@@ -174,6 +180,7 @@ public final class HomeActivity extends Activity {
                 LinearLayout card = ui.card(body, getString(R.string.home_apps));
                 for (int i = 0; i < icons.length; i++) row(card, apps.get(i), icons[i], apps.get(i).id.equals(current));
             });
+            IpaApps.syncPins(this, apps);
         }, "home-apps").start();
     }
 
@@ -229,9 +236,11 @@ public final class HomeActivity extends Activity {
     }
 
     private void confirmUninstall(IpaApps.App app) {
+        String detail = getString(R.string.home_uninstall_detail);
+        if (IpaApps.isPinned(this, app.id)) detail += "\n\n" + getString(R.string.home_uninstall_shortcut);
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.home_uninstall_confirm, app.name))
-                .setMessage(R.string.home_uninstall_detail)
+                .setMessage(detail)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.home_uninstall, (d, w) -> {
                     Toast.makeText(this, getString(R.string.home_uninstalling, app.name), Toast.LENGTH_SHORT).show();

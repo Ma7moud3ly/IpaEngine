@@ -2,7 +2,7 @@
 # A Linux build environment for the Android app: JDK, Go, CMake, the Android SDK and NDK,
 # lld and rcodesign.
 # The parts that need a Mac or the GPU toolchain come from an iDroid APK
-# (scripts/use-idroid-prebuilt.sh). Building the image accepts the Android SDK licenses.
+# (tools/overlay/prebuilt.sh). Building the image accepts the Android SDK licenses.
 #   docker build -t ipa-apk-builder tools/apk-builder
 FROM eclipse-temurin:21-jdk-noble
 

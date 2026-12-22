@@ -37,9 +37,11 @@
     <string name="home_uninstall">Uninstall</string>
     <string name="home_uninstall_confirm">Uninstall %1$s?</string>
     <string name="home_uninstall_detail">The app and its data are deleted. If iOS is running, it stops.</string>
+    <string name="home_uninstall_shortcut">Its shortcut turns grey. Android lets only you remove it: hold it, then drag it to Remove.</string>
     <string name="home_uninstalling">Uninstalling %1$s…</string>
     <string name="home_uninstall_failed">Some of the app\'s files could not be deleted.</string>
     <string name="home_gone">This app is no longer installed.</string>
+    <string name="home_gone_shortcut">%1$s is uninstalled.</string>
 
     <!-- The settings (IpaSettingsActivity). -->
     <string name="ipa_settings_general">General</string>
@@ -48,7 +50,9 @@
     <string name="ipa_settings_stop_confirm">iOS stops and the app closes. Installed apps and their data stay.</string>
     <string name="ipa_settings_collecting">Collecting the logs…</string>
     <string name="ipa_settings_about">About</string>
-    <string name="ipa_settings_upstream">Based on iDroid</string>
+    <string name="ipa_settings_upstream">Based on iDroid %1$s</string>
+    <!-- The pinned iDroid's version: tools/overlay/stage.sh writes it. -->
+    <string name="upstream_version" translatable="false">?</string>
 
     <!-- The installation dialog (InstallDialog). -->
     <string name="install_title">Installing</string>

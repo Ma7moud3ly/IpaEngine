@@ -16,6 +16,8 @@ import mmap
 import re
 import struct
 
+from index import index
+
 DYLD = "root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/"
 CACHE = re.compile(r"dyld_shared_cache_arm64e(\.\d+(\.dylddata|\.dyldreadonly|\.dyldlinkedit)?)?$")
 PAGE = 0x4000
@@ -46,7 +48,7 @@ def main():
     ap.add_argument("--files", action="append", default=[])
     ap.add_argument("-o", required=True)
     a = ap.parse_args()
-    idx = json.load(open(a.tar + ".index.json", encoding="utf-8"))
+    idx = index(a.tar)
     f = open(a.tar, "rb")
     m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
     ranges = {}

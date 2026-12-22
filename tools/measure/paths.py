@@ -1,6 +1,6 @@
 """Lists the files of the iOS root that ikernel's path log (--log path) shows iOS looking up,
 as page measurements (the pages tool's JSON) that read each whole file: slim pack -pages
-takes it. Sizes come from the full root's tar index (tools/slim/fill_crashes.py makes it).
+takes it. Sizes come from the full root's tar index (tools/slim/index.py makes it).
 
     python tools/measure/paths.py IKERNEL.LOG SYSTEM.tar.index.json -o PATHS.json
 """

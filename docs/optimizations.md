@@ -1,0 +1,151 @@
+# What IpaEngine makes smaller and faster
+
+What changes from iDroid to IpaEngine, how each part works, and what it saves. Where the files
+are: [structure.md](structure.md).
+
+Unless a line says otherwise, numbers are from the Poco X3 NFC (Snapdragon 732G, Linux 4.14,
+Android 12) with iOS 27.2.1, December 2026.
+
+| | iDroid | IpaEngine |
+|---|---|---|
+| Free storage | 50 GB | about 2 GB |
+| Installing an app, iOS running | about a minute | 2 to 4 s |
+| iOS stopped, until the app starts | 54.7 s | 20.5 s |
+| Kernel, without pointer authentication | Linux 4.19 | Linux 4.14 |
+
+## 1. Storage: from 50 GB to 2 GB
+
+iOS's files are 22.8 GB. Booting to the Home Screen and running one app read 2.3 GB of them
+(`tools/measure/pages.md`, Galaxy S23 Ultra). The phone keeps that part only:
+
+| Step | iOS's data on the phone |
+|---|---|
+| All of iOS | 22.8 GB |
+| The parts measured on the S23 Ultra (`slim pack`) | about 6.5 GB |
+| The parts one app needs in app mode | 4.06 GB |
+
+With the lazy store (section 2) nothing has to be measured first. All the app's data after a
+fresh install and the first launch of a small SwiftUI app:
+
+| Step | The app's data |
+|---|---|
+| Prefetch only the pages iOS used (`recipes/app.profile`) | 2.69 GB |
+| Leave out other languages (`slim pack -langs en`) | 2.06 GB |
+
+- **Holes.** Every folder and file is there, but missing parts are holes in sparse files, which
+  take no space.
+- **English only.** Other languages' `.lproj` folders are left out: 209,708 entries. On f2fs an
+  empty folder takes 4 KB.
+- **No Siri speech models.** The service that asks for them is off, and the boot job deletes any
+  that are there: about 700 MB (`siri.go`).
+- **No iOS logs on disk.** `Kernel.java` turns them off and deletes old ones before each boot.
+
+The phone's use grows as apps touch new parts of iOS.
+
+## 2. Streamed firmware: the lazy store
+
+iOS starts almost empty (14.2 MB of data) and gets each part the first time it is used.
+
+1. iOS touches a missing part. `ikernel` stops that thread (`kernel/lazy.cpp`).
+2. It asks the store, `fwprep store`, over a socket (`store.go`).
+3. The store fetches the piece, rewrites code for the phone's processor, and writes it into the
+   file.
+4. The thread goes on. The part stays on the phone.
+
+| What | Piece |
+|---|---|
+| Files up to 1 MB | whole |
+| Reads of larger files | 256 KB |
+| Mapped files | 64 KB |
+| The dyld cache (iOS's libraries) | 16 KB |
+
+**Prefetch.** A profile lists the parts that real runs used. The store fetches them in the
+background while iOS boots, four 1 MB pieces at a time, and one at a time while iOS is waiting for
+a part. With the first profile, the first boot to the Home Screen went from about 8 minutes to
+about 4.
+
+**Recording.** Profiles are recorded by page: only what iOS used, not what was fetched. That took
+the profile from 2.17 GB to 1.11 GB.
+
+**Not done yet:** the parts come from a computer over USB (`slim serve`). Fetching them from
+Apple's servers is the next step.
+
+Details: [lazy-store.md](lazy-store.md).
+
+## 3. Registration: installing in seconds
+
+After each install, iDroid's installer has iOS register all of its apps again, the built-in ones
+included. `ipa-register`, a small library in the installer, registers only the new app.
+
+| When | Registering |
+|---|---|
+| iDroid's way | 55 to 87 s |
+| iOS has settled | 1.2 to 2.5 s |
+| Just after iOS starts | 13 to 25 s |
+
+- If registering the one app fails, every app is registered, as in iDroid.
+- After an uninstall, iOS still rebuilds the whole list, in the background (75 to 90 s). An
+  install during that time waits for it: 92 s was measured.
+
+Code: `overlay/guest/installer/ipa-register.c`, linked by `scripts/build-register.sh`.
+
+## 4. Starting: no Home Screen
+
+SpringBoard spends about 50 s building a Home Screen before it opens an app. `ipa-board`, a small
+system app, takes its place: it gives the app a scene, a display and touches.
+
+| Point | SpringBoard | ipa-board |
+|---|---|---|
+| The app starts | 54.7 s | 20.5 s |
+| Its first picture | 56.1 s | 24.9 s |
+
+These were measured on 19 December 2026. Later starts on the same phone took longer, up to about
+60 s; the cause is not known yet.
+
+- **Fewer services.** App mode turns off 20 background services (`appModeDisabledLabels` in
+  `launchd.go`), half of them Siri's, and the widgets and wallpapers.
+- **Switching apps.** `ipa-board` ends one app and opens the next while iOS keeps running: usually
+  2 to 3 s, instead of about 50 s when iOS restarted.
+- **Closed apps come back.** An app that ends by itself is opened again, up to 5 short runs in a row.
+
+Details: [ipa-board.md](ipa-board.md), [fast-launch.md](fast-launch.md).
+
+## 5. Older phones
+
+IpaEngine runs one iOS version, 27.2.1 for iPhone 14. Older Android phones are what it adds:
+
+- **Linux 4.14**, on phones without pointer authentication (`Setup.java`). iDroid asks for 4.19.
+- **The lazy store needs no new kernel features:** it uses memory protection and signals, not
+  `userfaultfd`.
+- **Shorter screens.** In app mode iOS uses the space between Android's bars, down to 16:9
+  (`PhoneDisplay.java`, `identity.cpp`).
+- **Less storage**, from sections 1 and 2.
+
+The Adreno 618 works through a GPU patch that has been in iDroid since v0.11.0. Memory is still
+6 GB, as iDroid; app mode's memory use has not been measured.
+
+## 6. Other changes
+
+| Change | Where |
+|---|---|
+| The app list, import with progress and Cancel, uninstall | `HomeActivity`, `InstallDialog`, `IpaApps` |
+| Shortcuts that open the app directly; they turn grey after an uninstall | `OpenActivity`, `IpaApps` |
+| A start screen with the app's icon and the fetch's progress | `StartScreen` |
+| Android's bars and back gesture stay | `MainActivity`, `Device` |
+| Stop iOS from the notification | `StopRuntime` |
+| A connection iOS resets no longer crashes the app | `SocketInput` |
+| Updates come from IpaEngine's releases | `UpdateSite` |
+
+## Tried and dropped
+
+| Idea | Result |
+|---|---|
+| Keep whole libraries of the dyld cache | 4.32 GB, more than by pages (4.06 GB), and libraries loaded while running were missing |
+| ClarityBoard, Apple's simpler Home Screen | Took as long as SpringBoard and never opened the app |
+| Turn off `geod` or `sleepd` | Other services kept asking for them and used the processor all the time |
+
+## What is next
+
+1. Fetch iOS from Apple's servers.
+2. Start only the services an app needs ([fast-launch.md](fast-launch.md), step 3).
+3. Measure app mode's memory.

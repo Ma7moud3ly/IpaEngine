@@ -4,7 +4,7 @@ IpaEngine is iDroid plus a set of files of its own. iDroid is never edited: it i
 submodule, and the build copies our files over a copy of it.
 
 ```
-ipa-runtime/
+IpaEngine/
   upstream/idroid/      iDroid (github.com/tiann/idroid), a submodule pinned to a release (v0.11.0)
   overlay/              our files, at the paths they have in iDroid
   overlay.lock          each overridden iDroid file, with the iDroid version it was made from
@@ -33,7 +33,7 @@ The prebuilt parts come from the APK of the pinned release (its GitHub release p
 `artifacts/` once for each release:
 
 ```
-sh tools/overlay/prebuilt.sh prebuilt/v0.11.0/iDroid-v0.11.0.apk
+sh tools/overlay/prebuilt.sh path/to/iDroid-v0.11.0.apk
 ```
 
 Pin a release, not a commit between releases: the prebuilt parts have to match the iDroid
@@ -58,7 +58,9 @@ Steps:
    - The Java classes keep iDroid's package, `dev.idroid.panel`.
 3. Docker builds ikernel, `ipa-launch`, `ipa-register.dylib`, fwprep and the APK in `out/tree`, and
    signs `idroid-installd` again, linked to `ipa-register.dylib`.
-4. The result is `out/ipa-engine.apk`, versioned `<our commit>+idroid.<iDroid commit>`.
+4. The result is `out/ipa-engine.apk`, versioned by the last `v` tag (`v0.1.0` makes `0.1.0`),
+   and `0.0` before the first one, with the commits since. Settings > About also shows the
+   version of the pinned iDroid.
 
 ### Signing
 
@@ -67,24 +69,34 @@ Without settings, `artifacts/debug.keystore` signs the APK: the first build make
 To sign with your own key, write `local.properties` at the root (git never tracks it):
 
 ```
-storeFile=C:/Users/me/keys/release.jks
+storeFile=path/to/release.jks
 storePassword=...
 keyAlias=release
 keyPassword=...
 ```
 
 `keyPassword` defaults to `storePassword`, and `keyAlias` to the keystore's only key. Write
-the path with `/` (a relative one is from the root), or as Android Studio writes it (`C\:\\Users\\...`). The environment
-variables `SIGN_KS`, `SIGN_KS_PASS`, `SIGN_ALIAS` and `SIGN_KEY_PASS` win over the file.
+the path with `/` (a relative one is from the root), or escaped as Android Studio writes it.
+The environment variables `SIGN_KS`, `SIGN_KS_PASS`, `SIGN_ALIAS` and `SIGN_KEY_PASS` win over the file.
 
 An app installs over another only when both are signed with the same key. Moving from the
 debug key to yours means uninstalling once, and that deletes the app's data (iOS's root).
+
+## Publishing a release
+
+At a start the app compares its version with the latest release of `Ma7moud3ly/IpaEngine` on
+GitHub, and offers a newer one in a dialog with its notes. For a release:
+
+1. Tag the commit (`v0.1.0`), then build, so that the APK has that version.
+2. Make a GitHub release of the tag, with the APK as `IpaEngine-v0.1.0.apk`. With another
+   name, the dialog's Download opens the release's page.
+3. Sign every release with the same key.
 
 ## Moving to a new iDroid release
 
 ```
 sh tools/overlay/sync.sh v0.12.0
-sh tools/overlay/prebuilt.sh prebuilt/v0.12.0/iDroid-v0.12.0.apk
+sh tools/overlay/prebuilt.sh path/to/iDroid-v0.12.0.apk
 ```
 
 `sync.sh` moves the submodule, and merges iDroid's changes into each override three ways:
@@ -137,6 +149,7 @@ them.
 | `app/.../Installer.java` | Shows `InstallDialog`; records each payload's size and stops a cancelled job. |
 | `app/.../PanelView.java` | In app mode the start screen fades 0.3 s after ipa-board's ready signal when the app's picture came before it. |
 | `app/.../BatteryLink.java`, `CameraLink.java`, `VideoDecoderLink.java` | Read their sockets through `SocketInput.java`, so a connection iOS resets does not abort a debuggable build. |
+| `app/.../UpdateSite.java` | The update check asks for IpaEngine's releases on GitHub. |
 | `app/.../BackgroundService.java` | The running notification has a Stop button (`StopRuntime.java`): it ends iOS, the lazy store and the app. |
 
 ## The app's own screens
@@ -154,7 +167,9 @@ them.
     `OpenActivity`, which has no screen of its own and opens the app. An app it cannot open
     at once (iOS has to restart, or the app is gone) goes to `HomeActivity`.
   - Uninstall stops iOS if it runs, deletes the app's bundle and data containers, and
-    writes `ls-rebuild` for ipa-board (docs/ipa-board.md). A pinned shortcut is disabled.
+    writes `ls-rebuild` for ipa-board (docs/ipa-board.md). A pinned shortcut turns
+    grey; a tap on it opens IpaEngine, which says that the app is gone. It gets its
+    icon back when the app is imported again.
 - `guest/installer/ipa-register.c` (`scripts/build-register.sh`): a library in `idroid-installd`.
   It registers the app just installed with Launch Services. If that fails, or the app was
   removed, every app is registered again. `/private/var/tmp/ipa-register.log` has each result

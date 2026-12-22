@@ -26,7 +26,7 @@ import java.nio.charset.StandardCharsets;
  * for MainActivity's own links.
  */
 public final class IpaSettingsActivity extends Activity {
-    private static final String UPSTREAM = "https://github.com/" + UpdateCheck.REPO;
+    private static final String UPSTREAM = "https://github.com/tiann/iDroid";
 
     private Ui ui;
     private LinearLayout body;
@@ -84,7 +84,7 @@ public final class IpaSettingsActivity extends Activity {
 
         g = ui.card(body, getString(R.string.ipa_settings_about));
         ui.noteRow(g, getString(R.string.settings_version, UpdateCheck.currentVersion(this)), null);
-        ui.row(g, getString(R.string.ipa_settings_upstream), UPSTREAM.substring("https://".length()),
+        ui.row(g, getString(R.string.ipa_settings_upstream, getString(R.string.upstream_version)), UPSTREAM.substring("https://".length()),
                 v -> UpdateCheck.open(this, UPSTREAM));
         ui.row(g, getString(R.string.licenses_gpl), "GPL-3.0-or-later", v -> showAsset("LICENSE", getString(R.string.licenses_gpl)));
         ui.row(g, getString(R.string.licenses_notices), null, v -> showAsset("NOTICES.txt", getString(R.string.licenses_notices)));
