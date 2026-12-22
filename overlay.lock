@@ -37,3 +37,6 @@ tools/fwprep/launchd.go	e89b733402ed6a0d8cc4c444502e165f0e83afc4
 tools/fwprep/main.go	1ab6844f7e03ada07fdd5a449563080e5377c09e
 app/res/xml/shortcuts.xml	64819a340b3bf5e6265c9cced8b18ee90a7dab7b
 app/src/dev/idroid/panel/Installer.java	3d482aa3fbab676460556353b2a91c06c8a6f089
+app/src/dev/idroid/panel/BatteryLink.java	52b4cb22673a8b2a618822e7d526451c1f6a9aea
+app/src/dev/idroid/panel/CameraLink.java	7a245cc013022c437f3f502cad53bad54e4eee8b
+app/src/dev/idroid/panel/VideoDecoderLink.java	2ea9e30d920612b40a0c0b8c8a6a6768bdd374ae
