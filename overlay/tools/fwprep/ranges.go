@@ -287,6 +287,24 @@ type httpReader struct {
 	url    string
 	size   int64
 	client *http.Client
+	once   bool // no retries: the caller's
+}
+
+// statusError is an answer that is not the bytes asked for.
+type statusError struct {
+	off, n int64
+	code   int
+	status string
+}
+
+func (e *statusError) Error() string { return fmt.Sprintf("bytes %d+%d: %s", e.off, e.n, e.status) }
+
+// final is whether asking again is of no use: the server says the file is not there, or not
+// for us.
+func final(err error) bool {
+	var s *statusError
+	return errors.As(err, &s) && s.code >= 400 && s.code < 500 &&
+		s.code != http.StatusRequestTimeout && s.code != http.StatusTooManyRequests
 }
 
 func openHTTP(url string) (*httpReader, error) {
@@ -325,7 +343,7 @@ func (h *httpReader) ReadAt(p []byte, off int64) (int, error) {
 		if try > 0 {
 			time.Sleep(time.Duration(try) * 2 * time.Second)
 		}
-		if err = h.fetch(p[:n], off); err == nil {
+		if err = h.fetch(p[:n], off); err == nil || h.once || final(err) {
 			break
 		}
 	}
@@ -353,7 +371,7 @@ func (h *httpReader) fetch(p []byte, off int64) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusPartialContent {
-		return fmt.Errorf("bytes %d+%d: %s", off, len(p), resp.Status)
+		return &statusError{off, int64(len(p)), resp.StatusCode, resp.Status}
 	}
 	_, err = io.ReadFull(resp.Body, p)
 	return err

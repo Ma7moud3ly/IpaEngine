@@ -87,15 +87,15 @@ A host process the app starts before iOS boots (`LazyStore.java`, called first i
 
 ### Fetching from Apple
 
-Being built: the store can read from the IPSW (`ipswsource.go`, `ipswfile.go`), tested on a computer only. The app does not use it yet.
+The store reads from the IPSW (`ipswsource.go`, `ipswfile.go`). Tested on a computer only, not on a phone yet.
 
 The images in the IPSW are encrypted in segments of 1 MiB, compressed one by one. A segment is the least that can be downloaded: a piece of 64 KB costs its whole segment, about 0.4 MB in the dyld cache's image and 0.8 to 0.9 MB in the system's, on average.
 
 - **Index.** `fwprep index` reads the images' file systems once, on a computer, and writes where each file's contents are: names, sizes, modes and offsets, no contents. A phone with the index makes the empty root by itself and fetches any piece directly. Without it every phone would download the file-system metadata first.
 - **Segments in order.** The prefetch takes the profile by segment, not by file: each segment is downloaded once, and every wanted piece in it is written at the same time.
-- **Segment cache.** Downloaded segments stay on the phone in `ios.ipsw`, a file with holes, still compressed, up to `-keep` MB (256); the ones not used for the longest time go first. The images' own tables (1.1 MB, about 90 requests) always stay, so a later start needs no network. A segment that was damaged is downloaded again.
+- **Segment cache.** Downloaded segments stay on the phone in `ios.ipsw`, a file with holes, still compressed, up to `-keep` MB (64); the ones not used for the longest time go first. The images' own tables (1.1 MB, about 90 requests) always stay, so a later start needs no network. A segment that was damaged is downloaded again.
 - **Preparation.** A piece of the dyld cache comes as Apple made it: the store slides its 16 KB pages, then applies `rewriteTpidrro` and the processor rewrite. `fwprep job` makes the code patches, as with the PC source.
-- **Metered networks.** The first start asks before it downloads on one.
+- **Metered networks.** The setup screen asks once more before it downloads on one.
 
 | Download | Size |
 |---|---|
@@ -110,6 +110,27 @@ The store takes the IPSW with `-source ipsw` (Apple's server) or `-source "ipsw 
 `fwprep plan -index INDEX -cache FILE PROFILE...` says how much a profile downloads.
 
 The index of iOS 27.2.1 has 259,842 folders, 2,749 links and 262,414 file names, in 4.6 MB. 174,131 of its files, those whose contents came with the metadata, were read through it and are the same as in the archive from a phone. They are mostly small ones, stored in their attribute (type 9) or not compressed; type 4 was compared on 272 files, and type 14 only on made-up ones.
+
+#### Installing from Apple
+
+`IpaSetupActivity` offers the download when iOS is missing: it shows the size, and nothing is fetched before the tap. `IosDownloadService` then runs `fwprep net-install` with a notification. Pause ends it; it goes on from there the next time.
+
+    fwprep net-install -root files/root -ikernel PATH [-source "ipsw [URL]"]
+
+It works in `files/root.new` and prints its steps:
+
+1. `tables`: the images' keys and tables (1.1 MB).
+2. `files`: makes the root from `ios.index.gz`. A file has its size and no contents. An entry that nothing needs yet goes to `root.names.gz` ([lazy names](#lazy-names)). 17,609 entries are made, in about 3 seconds on a computer.
+3. `prepare`: downloads the files `fwprep` reads itself and the dyld cache's headers (69 MB), then makes the cache's code patches, the IOKit registry and the Data volume.
+4. `download`: the profile, `store.prefetch`. Then `root.new` becomes `root`.
+
+A stop in step 2 or 3 starts the root over; what was downloaded stays in `ios.ipsw` up to its limit. A stop in step 4 loses nothing.
+
+The APK has the index and the profile in `assets/ios/`: names, sizes and places, no contents. The index is in `overlay/app/ios/index.gz` (1.6 MB): English only, without the files in `tools/slim/recipes/unused.txt`. To make it again from the full one:
+
+    fwprep index -from FULL.index.gz -langs en -skip tools/slim/recipes/unused.txt -o overlay/app/ios/index.gz
+
+Checked on a computer: the root has every entry of the package that runs on the Poco, apart from what the app and iOS make themselves. With the archive as the source, the preparation and `fwprep job`, `registry`, `locale` and `wifi` read no file with missing parts.
 
 #### Testing without downloading twice
 
@@ -170,7 +191,7 @@ The GPU library must have the Adreno 618 patch: iDroid's has it since v0.11.0. W
    2. `fwprep index` and reading files through it (done).
    3. The index of iOS 27.2.1, made through the mirror; its files compared with the local archive (done).
    4. The store reads from the IPSW: segments, their cache, and the preparation of the dyld cache by pieces (written). 163,623 pieces of ordinary files, 82 MB, are the same as in the archive, and so are 9.3 MB of the dyld cache from six of its files, after the processor rewrite for the Poco.
-   5. The app makes the root from the index, and asks before the first download.
+   5. The app makes the root from the index, and asks before the first download (written; [Installing from Apple](#installing-from-apple)). Not tested on a phone.
    6. Test on the Galaxy S23 Ultra through the mirror, then straight from Apple.
 6. Profiles and background prefetch (done). `slim profile -o boot.profile FETCH.log...` joins a fetch log's ranges by file, in the order iOS first used them; `recipes/boot.profile` is from the boot and TestIosBuid's first launch (14,940 runs, 2.17 GB). At start the store fetches the profile in 1 MiB pieces, four at a time, while iOS boots; while ikernel's own requests are being fetched, one piece at a time goes on. A range being fetched is claimed, and a fetch overlapping it waits for it. When all of it is there the profile becomes `store.prefetch.done`. Prefetched lines in the fetch log have a seventh column, `prefetch`, which `slim profile` leaves out. On the Poco, the first boot reached the Home Screen in about 4 minutes, from about 8: the prefetch fetched 1.43 GB in 126 s, iOS waited on the network only in the first 100 s, and the rest is iOS's own first start.
 7. Lazy names (done). On a computer, thinning the package's root and then listing every folder gave the same 123,670 entries back. The Poco's installed iOS was thinned and three apps opened ([numbers](optimizations.md#what-the-files-themselves-take)). A fresh install of a package made with `-names` is not tested yet.
@@ -182,7 +203,7 @@ The GPU library must have the Adreno 618 patch: iDroid's has it since v0.11.0. W
 - `slim pack -langs en` leaves out other languages' `.lproj` folders (209,708 entries). A fresh install of `ios-boot-en.tar` with `recipes/app.profile` on the Poco, in app mode with ipa-board, the Data volume kept: root 1.83 GB (System 0.47 GB instead of 1.08), the app's files 2.06 GB instead of 2.69, and CountriesSwiftUI opens. The stall at the Apple logo after `budd`, seen once with SpringBoard, did not happen.
 - Every ikernel path that opens a file the guest names fetches it first (`lazy::complete`): open, exec, code signatures (`codesign.cpp`), open by ID, file copies.
 
-- A part used for the first time needs the network (step 5 on).
+- A part used for the first time needs the network, and with Apple as the source it is downloaded on a metered one too.
 - A fault waits for one fetch: about a round trip plus the piece. Prefetch hides most of them.
 - A fault on a page another thread has just fetched is tried again once.
 - About 1,400 present runs in the cache at 64 KB pieces for app mode: about 2,800 mappings per process, far below Linux's 65,530.

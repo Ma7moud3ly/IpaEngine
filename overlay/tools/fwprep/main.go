@@ -70,6 +70,8 @@ func main() {
 		err = rangesCmd(os.Args[2:])
 	case "index":
 		err = indexCmd(os.Args[2:])
+	case "net-install":
+		err = netInstallCmd(os.Args[2:])
 	case "plan":
 		err = planCmd(os.Args[2:])
 	case "store":
@@ -104,6 +106,8 @@ func usage() {
 
        fwprep ranges [-device MODEL] [-ipsw URL|PATH] [-o FILE] LIST
        fwprep index [-device MODEL] [-ipsw URL|FILE] [-keys DIR] [-langs en,...] -o INDEX
+       fwprep index -from INDEX [-langs en,...] [-skip LIST] -o INDEX
+       fwprep net-install -root DIR -ikernel PATH [-source "ipsw [URL]"]
        fwprep plan -index INDEX -cache FILE [-ipsw URL] [-keys DIR] PROFILE...
        fwprep store -root DIR [-sock PATH] [-source URL | -source "ipsw [URL]"] [-log FILE]`)
 	os.Exit(2)

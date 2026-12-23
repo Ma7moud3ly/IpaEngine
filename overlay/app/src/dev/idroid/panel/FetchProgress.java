@@ -116,7 +116,7 @@ final class FetchProgress {
         bar = ui.progress(body, 0);
         line = ui.label(body, "", 14, ui.textSecondary);
         line.setPadding(0, ui.dp(8), 0, 0);
-        error = ui.label(body, activity.getString(R.string.fetch_error), 14, ui.error);
+        error = ui.label(body, LazyStore.unreachable(activity), 14, ui.error);
         error.setPadding(0, ui.dp(8), 0, 0);
         dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.fetch_title)

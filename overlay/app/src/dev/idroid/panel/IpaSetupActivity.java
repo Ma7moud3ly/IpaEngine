@@ -3,30 +3,39 @@
 package dev.idroid.panel;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 /**
  * IpaEngine's first-run screen, in place of iDroid's guide: one page of checks (processor,
  * kernel, memory, storage, iOS installed, Android's background limits) and Continue, which
- * opens the home screen. iOS comes from the computer (tools/slim/install-slim.sh), so there is
- * no system to choose and nothing to download here.
+ * opens the home screen. When iOS is missing the page downloads it from Apple after a tap that
+ * shows the size (IosDownloadService), or says how to install it from a computer.
  */
 public final class IpaSetupActivity extends Activity {
     private Ui ui;
     private LinearLayout body;
     private Button next;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ProgressBar bar;  // while iOS downloads
+    private TextView line;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -48,7 +57,7 @@ public final class IpaSetupActivity extends Activity {
         logo.setImageResource(R.mipmap.ic_launcher);
         HomeActivity.rounded(logo);
         head.addView(logo, new LinearLayout.LayoutParams(ui.dp(56), ui.dp(56)));
-        android.widget.TextView title = ui.label(head, getText(R.string.welcome_title), 24, ui.textPrimary);
+        TextView title = ui.label(head, getText(R.string.welcome_title), 24, ui.textPrimary);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(ui.dp(12), 0, 0, 0);
         root.addView(head);
@@ -76,7 +85,29 @@ public final class IpaSetupActivity extends Activity {
         render();  // what was changed elsewhere (Settings, ADB, the computer) shows on coming back
     }
 
+    @Override
+    protected void onPause() {
+        main.removeCallbacks(progress);
+        super.onPause();
+    }
+
+    private final Runnable progress = new Runnable() {
+        @Override
+        public void run() {
+            if (!IosDownloadService.running()) {
+                render();
+                return;
+            }
+            int permille = IosDownloadService.permille();
+            bar.setIndeterminate(permille < 0);
+            bar.setProgress(Math.max(permille, 0));
+            line.setText(IosDownloadService.line(IpaSetupActivity.this));
+            main.postDelayed(this, 500);
+        }
+    };
+
     private void render() {
+        main.removeCallbacks(progress);
         body.removeAllViews();
         boolean ok = true;
 
@@ -105,14 +136,11 @@ public final class IpaSetupActivity extends Activity {
         check(R.string.device_storage, getString(R.string.device_storage_ok, Setup.bytes(Setup.freeStorage(this))),
                 Setup.freeStorage(this) >= (4L << 30) ? ui.ok : ui.warn);
 
-        boolean ios = Kernel.hasFirmware(this);
+        boolean ios = Kernel.hasFirmware(this) && !IosDownloadService.running();
+        if (ios) check(R.string.setup_ios, getString(R.string.setup_ios_ok), ui.ok);
+        else if (IosDownloadService.running()) downloading();
+        else missing(ok);
         ok &= ios;
-        check(R.string.setup_ios, getString(ios ? R.string.setup_ios_ok : R.string.setup_ios_missing),
-                ios ? ui.ok : ui.error);
-        if (!ios) {
-            ui.code(body, "sh tools/slim/install-slim.sh ROOT.tar");
-            ui.button(body, getString(R.string.retry), v -> render());
-        }
 
         ui.text(body, getText(R.string.setup_background), 13, ui.textSecondary, ui.dp(20));
         Setup.Phantom p = Setup.phantom(this);
@@ -137,6 +165,56 @@ public final class IpaSetupActivity extends Activity {
 
         next.setEnabled(ok);
         next.setAlpha(ok ? 1 : 0.4f);
+    }
+
+    private void downloading() {
+        check(R.string.setup_ios, getString(R.string.setup_ios_downloading), ui.warn);
+        bar = ui.progress(body, ui.dp(8));
+        line = ui.text(body, "", 14, ui.textSecondary, ui.dp(8));
+        ui.button(body, getString(R.string.setup_ios_pause), v -> IosDownloadService.stop(this));
+        progress.run();
+    }
+
+    /** What to do without iOS. A phone that cannot run it (fit is false) is offered no download. */
+    private void missing(boolean fit) {
+        check(R.string.setup_ios, getString(R.string.setup_ios_missing), ui.error);
+        if (IosDownloadService.available(this) && fit) {
+            boolean more = IosDownloadService.started(this);
+            if (IosDownloadService.error() != null) {
+                ui.text(body, getText(R.string.setup_ios_failed), 15, ui.error, ui.dp(8));
+                ui.text(body, IosDownloadService.error(), 13, ui.textSecondary, ui.dp(4));
+            }
+            String size = Setup.bytes(IosDownloadService.SIZE);
+            ui.text(body, getString(R.string.setup_ios_download_detail, size), 15, ui.textPrimary, ui.dp(8));
+            boolean room = more || Setup.freeStorage(this) >= IosDownloadService.SPACE;
+            if (!room) ui.text(body, getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
+                    Setup.bytes(IosDownloadService.SPACE)), 15, ui.error, ui.dp(8));
+            Button b = ui.button(body, more ? getString(R.string.setup_ios_resume)
+                    : getString(R.string.setup_ios_download, size), v -> download(size));
+            b.setEnabled(room);
+        }
+        ui.text(body, getText(R.string.setup_ios_computer), 15, ui.textSecondary, ui.dp(16));
+        ui.code(body, "sh tools/slim/install-slim.sh ROOT.tar");
+        ui.button(body, getString(R.string.setup_check_again), v -> render());
+    }
+
+    /** Starts the download; on a metered network, after one more question. */
+    private void download(String size) {
+        if (!getSystemService(ConnectivityManager.class).isActiveNetworkMetered()) {
+            startDownload();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage(getString(R.string.firmware_metered, size))
+                .setPositiveButton(R.string.setup_ios_download_anyway, (d, w) -> startDownload())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void startDownload() {
+        IosDownloadService.start(this);
+        // The service starts after this returns.
+        main.postDelayed(this::render, 300);
     }
 
     /** How to lift Android's child process limit (Android 12 and later). */

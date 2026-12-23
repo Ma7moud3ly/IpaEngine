@@ -187,7 +187,7 @@ final class InstallDialog {
     private String fetchText() {
         FetchProgress.State s = FetchProgress.read(activity);
         if (s == null) return null;
-        if (s.failing()) return activity.getString(R.string.fetch_error);
+        if (s.failing()) return LazyStore.unreachable(activity);
         return s.prefetching()
                 ? activity.getString(R.string.start_fetching_percent, (int) (100 * s.done / s.total)) : null;
     }

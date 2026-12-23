@@ -10,6 +10,7 @@
     <string name="fetch_progress">%1$d%% · %2$s of %3$s MB</string>
     <string name="fetch_waiting">Waiting for the iOS source…</string>
     <string name="fetch_error">Cannot reach the iOS source. Check the USB cable and adb reverse on the computer.</string>
+    <string name="fetch_error_apple">Cannot reach Apple\'s server. Check the internet connection.</string>
     <string name="fetch_hide">Hide</string>
 
     <!-- The start screen's line under the app's name (StartScreen). -->
@@ -21,7 +22,17 @@
     <string name="setup_body">Runs iPhone apps (IPA files) on this phone.</string>
     <string name="setup_ios">iOS</string>
     <string name="setup_ios_ok">Installed</string>
-    <string name="setup_ios_missing">Not installed. Connect the phone to your computer and run:</string>
+    <string name="setup_ios_missing">Not installed</string>
+    <string name="setup_ios_download_detail">iOS is downloaded from Apple\'s server: about %1$s now, and small parts later, when an app uses them for the first time.</string>
+    <string name="setup_ios_download">Download iOS (%1$s)</string>
+    <string name="setup_ios_download_anyway">Download</string>
+    <string name="setup_ios_resume">Continue the download</string>
+    <string name="setup_ios_downloading">Installing iOS</string>
+    <string name="setup_ios_preparing">Preparing…</string>
+    <string name="setup_ios_pause">Pause</string>
+    <string name="setup_ios_failed">The download stopped. Check the connection and the free storage, then continue: what is downloaded stays.</string>
+    <string name="setup_ios_computer">Or install it from a computer: connect the phone and run</string>
+    <string name="setup_check_again">Check again</string>
     <string name="setup_background">Background</string>
     <string name="setup_continue">Continue</string>
 

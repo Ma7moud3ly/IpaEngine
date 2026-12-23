@@ -99,7 +99,7 @@ final class StartScreen {
             if (fetched >= 0 && s.fetched > fetched) fetchedAt = now;
             fetched = s.fetched;
             if (s.failing()) {
-                says = context.getString(R.string.fetch_error);
+                says = LazyStore.unreachable(context);
             } else if (s.prefetching()) {
                 share = (float) s.done / s.total;
                 says = context.getString(R.string.start_fetching_percent, (int) (share * 100));

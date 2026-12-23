@@ -51,7 +51,7 @@ func storeCmd(args []string) error {
 	root := fl.String("root", "", "the root (the app's files/root)")
 	sock := fl.String("sock", "", "the socket (default: store.sock beside the root)")
 	source := fl.String("source", "http://127.0.0.1:47124", "where the pieces come from: slim serve's address, or ipsw [URL]")
-	keep := fl.Int64("keep", 256, "how much of the IPSW to keep, in MB")
+	keep := fl.Int64("keep", ipswKeep, "how much of the IPSW to keep, in MB")
 	logPath := fl.String("log", "", "the fetch log (default: store-fetch.log beside the root)")
 	prefetch := fl.String("prefetch", "", "the prefetch profile (default: store.prefetch beside the root)")
 	if err := fl.Parse(args); err != nil {
@@ -73,43 +73,12 @@ func storeCmd(args []string) error {
 	if *prefetch == "" {
 		*prefetch = filepath.Join(filepath.Dir(r), "store.prefetch")
 	}
-	lf, err := os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	s, err := openStore(r, *source, *logPath, *keep<<20)
 	if err != nil {
 		return err
 	}
-	defer lf.Close()
-	s := &store{
-		roots: rootNames(r),
-		opts:  HostOptions(),
-		log:   lf,
-		files: map[string]*fileClaims{},
-		words: map[string][]byte{},
-	}
-	if url, ok := strings.CutPrefix(*source+" ", "ipsw "); ok {
-		dir := filepath.Dir(r)
-		s.ipsw, err = openIPSWSource(filepath.Join(dir, "ios.index.gz"), strings.TrimSpace(url),
-			filepath.Join(dir, "ios.ipsw"), dir, *keep<<20)
-		if err != nil {
-			return fmt.Errorf("the IPSW: %w", err)
-		}
-		defer s.ipsw.file.Close()
-		s.source = s.ipsw
-	} else {
-		s.source = &serveSource{strings.TrimRight(*source, "/"),
-			&http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 16}, Timeout: 5 * time.Minute}}
-	}
-	nl, err := os.OpenFile(filepath.Join(filepath.Dir(r), "store-names.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	defer nl.Close()
-	if s.names, err = openNames(r, nl); err != nil {
-		return fmt.Errorf("%s: %w", namesFile, err)
-	}
-	s.prog.path = filepath.Join(filepath.Dir(r), "store.progress")
-	go s.prog.run()
-	os.Remove(*sock)
-	ln, err := net.Listen("unix", *sock)
+	defer s.close()
+	ln, err := s.listen(*sock)
 	if err != nil {
 		return err
 	}
@@ -121,12 +90,71 @@ func storeCmd(args []string) error {
 	} else {
 		s.prog.ended.Store(1)
 	}
+	return s.accept(ln)
+}
+
+// openStore opens the store of the root r (an absolute path). keep is how many bytes of the
+// IPSW stay on the disk.
+func openStore(r, source, logPath string, keep int64) (*store, error) {
+	dir := filepath.Dir(r)
+	s := &store{
+		roots: rootNames(r),
+		opts:  HostOptions(),
+		files: map[string]*fileClaims{},
+		words: map[string][]byte{},
+	}
+	var err error
+	if s.log, err = os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
+		return nil, err
+	}
+	if url, ok := strings.CutPrefix(source+" ", "ipsw "); ok {
+		s.ipsw, err = openIPSWSource(filepath.Join(dir, "ios.index.gz"), strings.TrimSpace(url),
+			filepath.Join(dir, "ios.ipsw"), dir, keep)
+		if err != nil {
+			s.close()
+			return nil, fmt.Errorf("the IPSW: %w", err)
+		}
+		s.source = s.ipsw
+	} else {
+		s.source = &serveSource{strings.TrimRight(source, "/"),
+			&http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 16}, Timeout: 5 * time.Minute}}
+	}
+	return s, nil
+}
+
+// listen makes the socket, once the list of names beside the root is open.
+func (s *store) listen(sock string) (net.Listener, error) {
+	dir := filepath.Dir(s.roots[0])
+	var err error
+	if s.namesLog, err = os.OpenFile(filepath.Join(dir, "store-names.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
+		return nil, err
+	}
+	if s.names, err = openNames(s.roots[0], s.namesLog); err != nil {
+		return nil, fmt.Errorf("%s: %w", namesFile, err)
+	}
+	s.prog.path = filepath.Join(dir, "store.progress")
+	go s.prog.run()
+	os.Remove(sock)
+	return net.Listen("unix", sock)
+}
+
+func (s *store) accept(ln net.Listener) error {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
 			return err
 		}
 		go s.serve(c)
+	}
+}
+
+func (s *store) close() {
+	if s.ipsw != nil {
+		s.ipsw.file.Close()
+	}
+	s.log.Close()
+	if s.namesLog != nil {
+		s.namesLog.Close()
 	}
 }
 
@@ -143,6 +171,8 @@ type store struct {
 	opts   Options
 	logMu  sync.Mutex
 	log    *os.File
+
+	namesLog *os.File
 
 	filesMu sync.Mutex
 	files   map[string]*fileClaims // the ranges being fetched, by file

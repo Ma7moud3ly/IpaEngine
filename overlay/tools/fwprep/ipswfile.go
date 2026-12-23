@@ -255,6 +255,9 @@ func (r *rangeFile) get(b []byte, off int64) error {
 		if err == nil {
 			err = io.ErrUnexpectedEOF
 		}
+		if final(err) {
+			break
+		}
 	}
 	return &rangeError{off, int64(len(b)), err}
 }

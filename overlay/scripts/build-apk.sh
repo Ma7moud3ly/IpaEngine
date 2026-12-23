@@ -164,6 +164,15 @@ if [ -f app/libs/LICENSES.txt ]; then
   cat app/libs/LICENSES.txt >> "$O/assets/NOTICES.txt"
   (cd "$O" && zip -q base.apk assets/NOTICES.txt)
 fi
+# What the app installs iOS from Apple's server with (IosDownloadService.java): where the files
+# are in the IPSW, and what the first start uses. Names and numbers, no contents.
+if [ -f app/ios/index.gz ] && [ -f app/ios/app.profile ]; then
+  mkdir -p "$O/assets/ios"
+  cp app/ios/index.gz app/ios/app.profile "$O/assets/ios/"
+  (cd "$O" && zip -q -r base.apk assets/ios)
+else
+  echo "build-apk.sh: no app/ios: the app cannot download iOS"
+fi
 if [ -f build/camera/ISP.mediacapture ]; then
   mkdir -p "$O/assets/camera"
   cp build/camera/ISP.mediacapture "$O/assets/camera/"

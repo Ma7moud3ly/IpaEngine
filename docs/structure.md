@@ -37,7 +37,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `OpenActivity.java` | A shortcut's start: opens its app |
 | `MainActivity.java` (override) | The screen iOS draws on |
 | `StartScreen.java`, `BootAnimation.java` (override) | What shows until the app has its first picture |
-| `IpaSetupActivity.java` | The first-run checks |
+| `IpaSetupActivity.java` | The first-run checks, and the download of iOS |
 | `IpaSettingsActivity.java` | The settings |
 | **Apps** | |
 | `IpaApps.java` | Lists, opens, switches and uninstalls apps; their shortcuts |
@@ -48,6 +48,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `GuestFiles.java` (override) | Puts our iOS programs into the root before each boot |
 | `AppBack.java` | Android's back inside the iOS app |
 | `LazyStore.java`, `FetchProgress.java` | Start the lazy store; show its progress |
+| `IosDownloadService.java` | Installs iOS from Apple's server |
 | `StopRuntime.java`, `BackgroundService.java` (override) | The notification and its Stop button |
 | **Device** | |
 | `Device.java`, `PhoneDisplay.java`, `PanelView.java` (overrides) | iOS's screen size and picture |
@@ -57,6 +58,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 
 `res/` has the icons (the launcher's are overrides), the colors and the text
 (`values/strings-ipa.xml`, and Arabic in `values-ar/`). `AndroidManifest.xml` and `res/xml/shortcuts.xml` are overrides.
+`ios/index.gz` says where iOS's files are in Apple's IPSW ([lazy-store.md](lazy-store.md#installing-from-apple)).
 
 ## `overlay/kernel/`: ikernel
 
@@ -83,8 +85,9 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `launchd.go` (override), `board.go` | The list of programs iOS starts; app mode's, with ipa-board |
 | `siri.go` | Removes Siri's speech models |
 | `ranges.go`, `aea/ranges.go` | `fwprep ranges`: where files are inside Apple's IPSW |
-| `netindex.go` | `fwprep index`: every file's place in the IPSW, and reading a file through it |
+| `netindex.go` | `fwprep index`: every file's place in the IPSW, reading a file through it, and a smaller index from another |
 | `ipswsource.go`, `ipswfile.go` | The lazy store's Apple source: reads parts from the IPSW, prepares dyld cache pages, keeps downloaded segments; `fwprep plan` |
+| `netinstall.go` | `fwprep net-install`: makes the root from the index and downloads what the first start needs |
 | `with-apfs.sh`, `go-apfs-locate.patch` | Our addition to the APFS reader, for the index |
 | `main.go` (override) | The commands |
 

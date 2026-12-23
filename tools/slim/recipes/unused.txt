@@ -981,3 +981,5 @@ root/System/Library/replicatord/clientDescriptors/com.apple.nanotimekit.replicat
 root/usr/libexec/batteryintelligenced
 root/usr/libexec/siriknowledged
 root/usr/libexec/sirireaderd
+root/private/var/MobileAsset
+root/private/var/staged_system_apps

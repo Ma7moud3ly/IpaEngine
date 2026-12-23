@@ -30,7 +30,7 @@ if adb shell run-as $PKG test -e files/root/sbin/launchd; then
 fi
 # An unfinished root from an earlier run goes first.
 adb shell am force-stop $PKG
-adb shell run-as $PKG sh -c "'rm -rf files/root && mkdir -p files'"
+adb shell run-as $PKG sh -c "'rm -rf files/root files/root.new && mkdir -p files'"
 NEED=$(( $(stat -c %s "$TAR") / 1048576 + 2500 ))
 FREE=$(( $(adb shell df -k /data | tail -1 | awk '{print $4}') / 1024 ))
 echo "install-slim: about ${NEED} MB needed, ${FREE} MB free"
@@ -58,7 +58,7 @@ rm -f "$LOG"
 adb shell run-as $PKG test -e files/root/sbin/launchd || { echo "install-slim: the unpack failed" >&2; exit 1; }
 if [ -z "$STORE" ] && adb shell run-as $PKG test -e files/root.names.gz; then
   echo "install-slim: this package needs the store: run again with STORE=http://127.0.0.1:47124" >&2
-  adb shell run-as $PKG rm -rf files/root files/root.names.gz
+  adb shell run-as $PKG rm -rf files/root files/root.new files/root.names.gz
   exit 1
 fi
 

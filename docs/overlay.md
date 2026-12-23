@@ -191,7 +191,8 @@ them.
   gear open it.
 - `IpaSetupActivity`: the first-run screen. It checks the processor, kernel, memory,
   storage, whether iOS is installed, and Android's background limits, in place of iDroid's
-  guide.
+  guide. Without iOS it offers the download from Apple, with its size, and shows its progress
+  (`IosDownloadService`), or the command that installs it from a computer.
 - `FetchProgress`: a dialog over iOS while the lazy store fetches its prefetch profile:
   a bar, the percentage and the MB, from `files/store.progress` (`tools/fwprep/progress.go`).
   It also says when the store cannot reach its source. It stays away while the start screen shows.

@@ -13,8 +13,8 @@ import java.nio.file.Files;
 /**
  * The lazy store (fwprep store; docs/lazy-store.md in IpaEngine): fetches the parts of the
  * root iOS touches that are not on the phone yet. Started before iOS boots when
- * files/store.source names where the parts come from (for now slim serve on the PC, reached
- * through adb reverse: http://127.0.0.1:47124). It listens on files/store.sock, logs its
+ * files/store.source names where the parts come from: "ipsw", Apple's server, or slim serve on
+ * the PC, reached through adb reverse (http://127.0.0.1:47124). It listens on files/store.sock, logs its
  * fetches to files/store-fetch.log and writes its progress to files/store.progress
  * (FetchProgress shows it).
  */
@@ -32,7 +32,7 @@ final class LazyStore {
         File fwprep = new File(c.getApplicationInfo().nativeLibraryDir, "libfwprep.so");
         File sock = new File(files, "store.sock");
         try {
-            String source = new String(Files.readAllBytes(sourceFile.toPath()), StandardCharsets.UTF_8).trim();
+            String source = source(files);
             sock.delete();
             new File(files, "store.progress").delete();  // a stopped store's
             running = new ProcessBuilder(fwprep.getPath(), "store", "-root", root.getPath(), "-source", source)
@@ -47,6 +47,19 @@ final class LazyStore {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private static String source(File files) throws IOException {
+        return new String(Files.readAllBytes(new File(files, "store.source").toPath()), StandardCharsets.UTF_8).trim();
+    }
+
+    /** What to tell the user when parts cannot be fetched. */
+    static String unreachable(Context c) {
+        boolean apple = false;
+        try {
+            apple = source(Kernel.home(c)).startsWith("ipsw");
+        } catch (IOException ignored) { }
+        return c.getString(apple ? R.string.fetch_error_apple : R.string.fetch_error);
     }
 
     /** Ends the store's process, if it runs. */

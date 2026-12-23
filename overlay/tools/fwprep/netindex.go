@@ -8,6 +8,10 @@ package main
 // metadata is about 460 MB of the download. It has names, sizes, modes and offsets, no contents.
 //
 //	fwprep index [-device MODEL] [-ipsw URL|PATH] [-keys DIR] [-langs en,...] -o INDEX
+//	fwprep index -from INDEX [-langs en,...] [-skip LIST] -o SMALLER
+//
+// The second makes an index with fewer entries from another, and reads nothing else: -skip is
+// a list of files and folders to leave out, "root/PATH" lines (tools/slim/recipes/unused.txt).
 //
 // INDEX is gzip of lines of tab-separated fields:
 //
@@ -55,6 +59,91 @@ type netFile struct {
 	image    int
 	method   uint32
 	stream   []apfs.Extent
+}
+
+// trimIndex writes the index from to out without other languages' folders (langs, unless it is
+// empty) and what the list skip names. A file whose first name goes is listed under the others.
+func trimIndex(from, langs, skip, out string) error {
+	x, err := readIndex(from)
+	if err != nil {
+		return err
+	}
+	var keep []string
+	if langs != "" {
+		keep = strings.Split(langs, ",")
+	}
+	drop := map[string]bool{}
+	if skip != "" {
+		b, err := os.ReadFile(skip)
+		if err != nil {
+			return err
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			if l = strings.TrimSuffix(strings.TrimRight(l, "\r"), "/"); strings.HasPrefix(l, "root/") {
+				drop[l[len("root/"):]] = true
+			}
+		}
+	}
+	gone := func(p string) bool {
+		for q := p; q != "." && q != "/"; q = path.Dir(q) {
+			if drop[q] || otherLanguage(path.Base(q), keep) {
+				return true
+			}
+		}
+		return false
+	}
+	f, err := os.Create(out + ".new")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	z, _ := gzip.NewWriterLevel(f, gzip.BestCompression)
+	w := bufio.NewWriterSize(z, 1<<20)
+	fmt.Fprintf(w, "%s\nipsw\t%s\t%d\n", indexMagic, x.url, x.size)
+	for _, im := range x.images {
+		fmt.Fprintf(w, "image\t%s\t%s\n", im.name, im.prefix)
+	}
+	var dirs, links, files int
+	for _, e := range x.dirs {
+		if !gone(e.path) {
+			fmt.Fprintf(w, "d\t%o\t%s\n", e.mode, indexEscape.Replace(e.path))
+			dirs++
+		}
+	}
+	for _, e := range x.links {
+		if !gone(e.path) {
+			fmt.Fprintf(w, "l\t%s\t%s\n", indexEscape.Replace(e.target), indexEscape.Replace(e.path))
+			links++
+		}
+	}
+	first := map[*netFile]string{}
+	names := append([]string{}, x.names...)
+	for _, e := range x.hard {
+		names = append(names, e.path)
+	}
+	for _, p := range names {
+		if gone(p) {
+			continue
+		}
+		files++
+		n := x.files[p]
+		if f := first[n]; f != "" {
+			fmt.Fprintf(w, "h\t%s\t%s\n", indexEscape.Replace(f), indexEscape.Replace(p))
+			continue
+		}
+		first[n] = p
+		var stream []string
+		for _, s := range n.stream {
+			stream = append(stream, fmt.Sprintf("%d+%d", s.Offset, s.Length))
+		}
+		fmt.Fprintf(w, "f\t%o\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n", n.mode, n.uid, n.gid, n.size, n.image, n.method,
+			strings.Join(stream, ","), indexEscape.Replace(p))
+	}
+	if err := errors.Join(w.Flush(), z.Close(), f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	fmt.Printf("%d folders, %d links, %d files\n", dirs, links, files)
+	return os.Rename(out+".new", out)
 }
 
 // netIndex is a read index. files has a file under each of its names.
@@ -200,11 +289,16 @@ func indexCmd(args []string) error {
 	name := fl.String("url", defaultIPSW, "the IPSW's URL on Apple's CDN, which the index names")
 	keys := fl.String("keys", ".", "the folder for the images' keys from Apple's key server")
 	langs := fl.String("langs", "", "leave out the .lproj folders of other languages")
+	from := fl.String("from", "", "an index to leave entries out of, in place of reading the IPSW")
+	skip := fl.String("skip", "", "with -from: a list of files and folders to leave out")
 	out := fl.String("o", "", "the index to write")
 	fl.Parse(args)
 	fw, ok := firmwares[*device]
 	if !ok || *out == "" || fl.NArg() != 0 {
 		usage()
+	}
+	if *from != "" {
+		return trimIndex(*from, *langs, *skip, *out)
 	}
 	base, size, err := openIPSW(*source)
 	if err != nil {

@@ -31,6 +31,7 @@ type ipswSource struct {
 	ix     *netIndex
 	url    string
 	file   *rangeFile
+	ipsw   *localIPSW
 	images []*ipswImage
 
 	mu    sync.Mutex
@@ -45,7 +46,10 @@ type ipswImage struct {
 // ipswSegment is a segment of an image: the least that can be downloaded.
 type ipswSegment struct{ image, index int }
 
-const ipswPlainCache = 8 << 20 // decrypted segments kept in memory, for each image
+const (
+	ipswPlainCache = 8 << 20 // decrypted segments kept in memory, for each image
+	ipswKeep       = 64      // MB of the IPSW kept on the disk, by default
+)
 
 // openIPSWSource opens the IPSW the index names, or the same file at url, with what is
 // downloaded of it kept in the file cache.
@@ -57,7 +61,7 @@ func openIPSWSource(index, url, cache, keys string, limit int64) (*ipswSource, e
 	if url == "" {
 		url = ix.url
 	}
-	r, err := openRangeFile(cache, &httpReader{url: url, size: ix.size, client: ipswClient()}, ix.size, limit)
+	r, err := openRangeFile(cache, &httpReader{url: url, size: ix.size, client: ipswClient(), once: true}, ix.size, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +83,7 @@ func newIPSWSource(ix *netIndex, r *rangeFile, keys string) (*ipswSource, error)
 	if err != nil {
 		return nil, err
 	}
-	s := &ipswSource{ix: ix, file: r, cache: map[string]*rawCache{}}
+	s := &ipswSource{ix: ix, file: r, ipsw: ipsw, cache: map[string]*rawCache{}}
 	for _, im := range ix.images {
 		section, size, err := ipsw.section(im.name)
 		if err != nil {
@@ -317,17 +321,19 @@ func (s *ipswSource) batches(ranges []profilePiece) ([]*ipswWork, error) {
 }
 
 // prefetchIPSW fetches the profile's ranges that are not in the root yet. The progress is in
-// bytes of the download.
-func (s *store) prefetchIPSW(profile string, ranges []profilePiece) {
+// bytes of the download. It returns the last failure.
+func (s *store) prefetchIPSW(profile string, ranges []profilePiece) error {
 	t0 := time.Now()
+	var last atomic.Value
 	fail := func(err error) {
+		last.Store(&prefetchError{err})
 		s.prog.failed()
 		fmt.Fprintf(os.Stderr, "store: prefetch: %v\n", err)
 	}
 	work, err := s.ipsw.batches(s.absent(ranges))
 	if err != nil {
 		fail(err)
-		return
+		return err
 	}
 	for _, w := range work {
 		s.prog.total.Add(w.bytes)
@@ -374,9 +380,12 @@ func (s *store) prefetchIPSW(profile string, ranges []profilePiece) {
 	fmt.Printf("store: prefetch: %d batches, %.1f MB downloaded for %.1f MB of files in %.0f s, %d failed\n", len(work),
 		float64(s.ipsw.file.fetched.Load())/1e6, float64(fetched.Load())/1e6, time.Since(t0).Seconds(), failed.Load())
 	if failed.Load() == 0 {
-		os.Rename(profile, profile+".done")
+		return os.Rename(profile, profile+".done")
 	}
+	return last.Load().(*prefetchError).error
 }
+
+type prefetchError struct{ error }
 
 // absent are the ranges with a hole in the root, or whose file is not made yet.
 func (s *store) absent(ranges []profilePiece) []profilePiece {

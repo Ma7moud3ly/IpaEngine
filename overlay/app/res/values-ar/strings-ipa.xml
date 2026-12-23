@@ -7,6 +7,7 @@
     <string name="fetch_progress">%1$d%% · %2$s من %3$s ميجابايت</string>
     <string name="fetch_waiting">في انتظار مصدر iOS…</string>
     <string name="fetch_error">لا يمكن الوصول إلى مصدر iOS. تحقق من كابل USB ومن adb reverse على الكمبيوتر.</string>
+    <string name="fetch_error_apple">تعذّر الوصول إلى خادم Apple. تحقق من اتصال الإنترنت.</string>
     <string name="fetch_hide">إخفاء</string>
 
     <string name="start_starting">جارٍ البدء…</string>
@@ -16,7 +17,17 @@
     <string name="setup_body">يشغّل تطبيقات iPhone (ملفات IPA) على هذا الهاتف.</string>
     <string name="setup_ios">iOS</string>
     <string name="setup_ios_ok">مثبّت</string>
-    <string name="setup_ios_missing">غير مثبّت. وصّل الهاتف بالكمبيوتر وشغّل:</string>
+    <string name="setup_ios_missing">غير مثبّت</string>
+    <string name="setup_ios_download_detail">يُنزَّل iOS من خادم Apple: حوالي %1$s الآن، وأجزاء صغيرة لاحقًا عندما يستخدمها تطبيق لأول مرة.</string>
+    <string name="setup_ios_download">تنزيل iOS (%1$s)</string>
+    <string name="setup_ios_download_anyway">تنزيل</string>
+    <string name="setup_ios_resume">متابعة التنزيل</string>
+    <string name="setup_ios_downloading">جارٍ تثبيت iOS</string>
+    <string name="setup_ios_preparing">جارٍ التحضير…</string>
+    <string name="setup_ios_pause">إيقاف مؤقت</string>
+    <string name="setup_ios_failed">توقف التنزيل. تحقق من الاتصال ومساحة التخزين ثم تابع: ما تم تنزيله محفوظ.</string>
+    <string name="setup_ios_computer">أو ثبّته من الكمبيوتر: وصّل الهاتف وشغّل</string>
+    <string name="setup_check_again">تحقق مجددًا</string>
     <string name="setup_background">الخلفية</string>
     <string name="setup_continue">متابعة</string>
 
