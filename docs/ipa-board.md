@@ -44,7 +44,8 @@ to three buttons are shown: no pictures, maps or text fields.
 
 ipa-board puts the app into the main display's layout (`FBMainDisplayLayoutPublisher addElement:`).
 cameracaptured gives the camera only to an app that is in it, and stops the session of any other as
-one in the background.
+one in the background. On the Galaxy S23 Ultra a camera app starts its camera; a picture is not
+checked yet.
 
 ## Back
 
@@ -127,12 +128,9 @@ From ClarityBoard's imports (it is a system app that is not SpringBoard), in Fro
 
 ## Its job
 
-`fwprep job` writes it in app mode in place of `com.apple.SpringBoard`, with SpringBoard's
-`MachServices` that apps and daemons reach (`PurpleSystemAppPort`,
-`com.apple.frontboard.systemappservices`, `com.apple.frontboard.workspace`,
-`com.apple.UIKit.statusbarserver`, `com.apple.springboard.services` and
-`com.apple.springboard.backgroundappservices`). A service ipa-board does not answer fails at
-once instead of waiting. ipa-launch is no longer needed: ipa-board launches the app itself and
+`fwprep job` writes it in app mode in place of `com.apple.SpringBoard`, with the `MachServices`
+that ipa-board answers (`ipaBoardServices` in `board.go`; listed under [Status](#status)). Any other
+of SpringBoard's services fails at once instead of waiting. ipa-launch is no longer needed: ipa-board launches the app itself and
 again when it ends.
 
 In app mode the Android app keeps Android's status and navigation bars, and iOS's screen is the
@@ -161,7 +159,8 @@ above).
 
 ## Status
 
-Milestones 1 and 2 work on the Poco X3 NFC. `tools/overlay/build.sh` builds
+Milestones 1, 2 and 5 are done, and 3 but for open requests from other apps. It runs on the Poco X3 NFC
+and the Galaxy S23 Ultra. `tools/overlay/build.sh` builds
 `overlay/guest/board/ipa-board.c` and its `Info.plist` into `IPABoard.app`
 (`scripts/build-board.sh`), signed with `overlay/guest/board/entitlements.plist`, and the APK
 carries it. On a phone the app installs it as `/System/Library/CoreServices/IPABoard.app`. In
@@ -169,8 +168,8 @@ app mode, `fwprep job` (`overlay/tools/fwprep/board.go`, `launchd.go`):
 
 - points SpringBoard's job at ipa-board, with only `PurpleSystemAppPort`,
   `com.apple.frontboard.systemappservices`, `com.apple.frontboard.workspace`,
-  `com.apple.UIKit.statusbarserver` and `com.apple.UIKit.KeyboardManagement.hosted` left in
-  its `MachServices`;
+  `com.apple.UIKit.statusbarserver`, `com.apple.UIKit.KeyboardManagement.hosted` and
+  `com.apple.SBUserNotification` left in its `MachServices`;
 - removes the ipa-launch job;
 - renames `AXSpringBoardServerInstance.framework` to `….ipa-board-off`. Accessibility loads it
   into the system app when the app comes to the foreground, and it links SpringBoardUI, which
@@ -183,6 +182,8 @@ app mode, `fwprep job` (`overlay/tools/fwprep/board.go`, `launchd.go`):
 |---|---|---|
 | The app starts | 54.7 s | 20.5 s |
 | The app's first picture | 56.1 s | 24.9 s |
+
+Both on the Poco. On the Galaxy S23 Ultra the first picture comes 4.8 s after iOS starts.
 
 What it takes:
 

@@ -139,7 +139,8 @@ The recipes in `slim/recipes/`:
 | `overlay.md` | The overlay, each override, releases, the app's screens |
 | `lazy-store.md` | The lazy store's design |
 | `ipa-board.md` | The system app in SpringBoard's place |
-| `fast-launch.md` | The plan for faster starts |
+| `fast-launch.md` | The plan for faster starts, and what is done of it |
+| `images/` | The logo and the README's screenshots |
 
 ## Where to change what
 

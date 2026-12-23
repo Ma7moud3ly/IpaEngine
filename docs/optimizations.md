@@ -8,13 +8,14 @@ Android 12) with iOS 27.2.1, December 2026.
 
 | | iDroid | IpaEngine |
 |---|---|---|
-| Storage | 50 GB free | about 1.7 GB |
+| Download | about 11 GB | 1.47 GB (Galaxy S23 Ultra) |
+| Storage | 50 GB free | 1.2 GB with iOS installed, 1.5 GB with two apps (Galaxy S23 Ultra) |
 | Installing an app, iOS running | about a minute | 2 to 4 s |
 | iOS stopped, until the app starts | 54.7 s | 20.5 s |
 | Wonderous, a Flutter app, scrolling | 8 frames a second | 25 to 32 |
 | Kernel, without pointer authentication | Linux 4.19 | Linux 4.14 |
 
-## 1. Storage: from 50 GB to 1.7 GB
+## 1. Storage: from 50 GB to 1.2 GB
 
 iOS's files are 22.8 GB. Booting to the Home Screen and running one app read 2.3 GB of them
 (`tools/measure/pages.md`, Galaxy S23 Ultra). The phone keeps that part only:
@@ -85,10 +86,21 @@ All the app's data on a Galaxy S23 Ultra (23 December 2026), as Android shows it
 | iOS is installed, not started yet | 1.17 GB |
 | After the first start, with one small app | 1.35 GB |
 | With three small apps (SwiftUI, UIKit and Flutter) | 1.48 GB |
-| The same after using them, with the inodes of 61,443 files and folders | 1.7 GB |
+
+Android leaves out the inodes of the 61,443 files and folders, about 0.2 GB more.
 
 `recipes/app.profile` lists what the install downloads: what iOS used from the install to three apps,
 1.03 GB of files.
+
+The same phone, installed again with the app's button and no computer:
+
+| Step | Measured |
+|---|---|
+| Download from Apple, over Wi-Fi | 1,465.5 MB in 8 min 52 s, no part twice |
+| iOS is installed, not started yet | 1.16 GB |
+| First import, iOS's first start included | 43 s |
+| Fetched while the first app opened | about 8 MB |
+| With Shot Caller (camera) and Wonderous, after using them | 1.49 GB |
 
 ## 2. Streamed firmware: the lazy store
 
@@ -165,6 +177,8 @@ These were measured on 19 December 2026. Later starts on the same phone took lon
   25 processes stay with an app open, and 28 for half a minute after an import.
 - **Switching apps.** `ipa-board` ends one app and opens the next while iOS keeps running: usually
   2 to 3 s, instead of about 50 s when iOS restarted.
+- **A lost connection does not close the app.** When a part of iOS cannot be fetched, the app waits for
+  the connection, for up to 5 minutes, and a dialog says so. Tested on a computer only.
 - **Closed apps come back.** An app that ends by itself is opened again, up to 5 short runs in a row.
   After that, a tap on it opens it.
 
@@ -183,8 +197,13 @@ IpaEngine runs one iOS version, 27.2.1 for iPhone 14. Older Android phones are w
 
 The Adreno 618 works through a GPU patch that has been in iDroid since v0.11.0.
 
-**Memory:** 4 GB of RAM or more. The engine used 1.9 GB on a Galaxy S23 Ultra with Wonderous open, a big
-Flutter app. Phones with 4 GB are not tested yet.
+**Memory:** 4 GB of RAM or more. Phones with 4 GB are not tested yet. What the engine used on a Galaxy
+S23 Ultra, as its home screen shows it:
+
+| | Memory | Processes |
+|---|---|---|
+| iOS runs, no app open | 0.75 GB | 29 |
+| Wonderous open, a big Flutter app | 1.9 GB | 27 |
 
 ## 6. Faster graphics in Flutter apps
 
@@ -229,10 +248,14 @@ seconds after iOS starts are slower and do not count.
 | Change | Where |
 |---|---|
 | The app list, import with progress and Cancel, uninstall | `HomeActivity`, `InstallDialog`, `IpaApps` |
+| What the engine uses, closing an app, Stop | `HomeActivity`, `EngineUsage`, `StopRuntime` |
+| iOS downloaded from Apple by the app, with progress and Pause | `IosDownloadService`, `IpaSetupActivity` |
+| iOS's permission questions as Android dialogs | `AskDialog`, `ipa-board` |
+| The camera for the app on the screen | `ipa-board` (`publishLayout`) |
 | Shortcuts that open the app directly; they turn grey after an uninstall | `OpenActivity`, `IpaApps` |
 | A start screen with the app's icon and the fetch's progress | `StartScreen` |
 | Android's bars and back gesture stay | `MainActivity`, `Device` |
-| Stop iOS from the notification | `StopRuntime` |
+| Stop iOS from the notification | `BackgroundService`, `StopRuntime` |
 | A connection iOS resets no longer crashes the app | `SocketInput` |
 | Updates come from IpaEngine's releases | `UpdateSite` |
 
@@ -248,6 +271,7 @@ seconds after iOS starts are slower and do not count.
 
 ## What is next
 
-1. Fetch iOS from Apple's servers.
-2. Run with Android's limit of 32 child processes on: measure apps with camera, web pages and video.
-3. Measure app mode's memory.
+1. Check a camera picture, video and web pages, and count their processes with Android's limit on.
+2. Fewer processes while the keyboard is open: 34 were counted just after it opened.
+3. Test a phone with 4 GB of RAM.
+4. Newer GPU translation (`metal2vulkan`).

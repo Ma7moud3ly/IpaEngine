@@ -4,7 +4,7 @@
 
 # IpaEngine
 
-**Run iOS apps on Android. One tap, one app, about 1.7 GB.**
+**Run iOS apps on Android. One tap, one app, about 1.2 GB.**
 
 Import an `.ipa`, tap it, and it opens like any Android app.<br>
 **No full iOS. No emulator. No app farm. No TestFlight.** Just the parts of iOS your app uses, running natively on your own phone.
@@ -13,6 +13,11 @@ Import an `.ipa`, tap it, and it opens like any Android app.<br>
 ![Platform](https://img.shields.io/badge/platform-Android%20arm64-3DDC84?logo=android&logoColor=white)
 [![Based on iDroid](https://img.shields.io/badge/based%20on-iDroid%20v0.11.0-34C470)](https://github.com/tiann/iDroid)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
+
+<img src="docs/images/screen-install.png" width="23%" alt="Downloading iOS from Apple's server: 33%, about 5 minutes left">&nbsp;
+<img src="docs/images/screen-empty.png" width="23%" alt="The home screen after installing iOS: the engine is off, 1.2 GB of storage, no apps yet">&nbsp;
+<img src="docs/images/screen-home.png" width="23%" alt="The home screen: the engine's memory, processor, processes and storage, and two imported apps">&nbsp;
+<img src="docs/images/screen-app.png" width="23%" alt="Wonderous, a Flutter app for iPhone, running on a Galaxy S23 Ultra">
 
 </div>
 
@@ -41,7 +46,7 @@ iOS app, you still pay for the whole phone:
 
 ```
 iDroid:     download ~11 GB ─▶ unpack, 50 GB free ─▶ boot iOS ─▶ SpringBoard builds the Home Screen ─▶ tap the app ─▶ it opens
-IpaEngine:  install a nearly empty iOS ─▶ boot what the app needs, fetching parts on first use ─▶ the app opens
+IpaEngine:  download 1.5 GB ─▶ boot what the app needs, fetching other parts on first use ─▶ the app opens
 ```
 
 Most of those gigabytes are never read. On our test phone, booting iOS and running an app touched about 2 GB of a
@@ -53,19 +58,25 @@ IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what r
 
 | | iDroid | IpaEngine |
 | --- | --- | --- |
-| **Storage** | 50 GB free | about 1.7 GB |
+| **Download** | ~11 GB | 1.5 GB, then small parts when an app first uses them |
+| **Storage** | 50 GB free | 1.2 GB with iOS installed, 1.5 GB with two apps |
 | **iOS on the phone** | the whole system, unpacked before the first boot | only the parts iOS has used, fetched the first time it touches them |
-| **What starts** | all of iOS | your app and the services it needs |
+| **What starts** | all of iOS | your app and the services it needs: 25 to 28 processes with an app open |
+| **Android's limit of 32 child processes** | lifted during setup | can stay on, as with the apps we tested; the home screen warns that bigger ones may close |
+| **Memory** | 6 GB of RAM, 8 GB recommended | 4 GB or more (4 GB is not tested yet) |
 | **Time until the app starts** (iOS stopped) | 54.7 s, after SpringBoard | 20.5 s, with ipa-board |
 | **Installing an app** (iOS running) | about a minute: iOS registers all of its apps again | 2 to 4 s: iOS registers only the new app |
+| **Flutter apps** (Wonderous, scrolling) | 8 frames a second, in wide colour | 25 to 32, or 42 with Fast graphics |
 | **Siri's speech models** | downloaded in the background (~700 MB) | never downloaded |
 | **Languages** | all | English |
 | **Opening an app** | from the Home Screen inside iOS | from an Android app list, or its own Android home-screen shortcut |
 | **Kernel** | Linux 4.19+ (without pointer authentication) | Linux 4.14+ (without pointer authentication) |
 
-Storage is measured on a Galaxy S23 Ultra after a new install, with three small apps. Times are measured on a
-Poco X3 NFC (Snapdragon 732G, Adreno 618, Linux 4.14). Install times are for apps of 0.2 to 60 MB, with iDroid's
-installer and with ours in the same iOS; just after iOS starts, ours takes longer (16 to 40 s).
+Download, storage and processes are measured on a Galaxy S23 Ultra after a new install; the storage is the size Android
+shows, and grows a little as apps use new parts of iOS. Times and frames are measured on a Poco X3 NFC
+(Snapdragon 732G, Adreno 618, Linux 4.14); on the S23 Ultra an app shows its first picture 4.8 s after iOS starts.
+Install times are for apps of 0.2 to 60 MB, with iDroid's installer and with ours in the same iOS; just after iOS
+starts, ours takes longer (16 to 40 s).
 
 How each of these is done, with its numbers: [Optimizations](docs/optimizations.md).
 
@@ -81,24 +92,27 @@ flowchart LR
     F --> B
 ```
 
-1. **Install a nearly empty iOS.** The phone gets every folder and file of iOS, but almost no contents: the missing
-   parts are holes in sparse files. Other languages are left out.
+1. **Install a nearly empty iOS.** The app downloads only the parts that apps have been measured to use, straight from
+   Apple's server. The rest of iOS is on the phone as holes in sparse files, or as names in a list. Other languages,
+   Siri and other files that no app used are left out.
 2. **Fetch on first use.** When iOS reads or maps a part that is not there yet, `ikernel` pauses that thread and the
    lazy store fetches the piece (16 KB to 256 KB, small files whole), writes it into the file, and iOS goes on. Each
    part is fetched once and kept. While iOS boots, a profile recorded from real runs is fetched in the background, so
    iOS rarely waits.
-3. **Start only what is needed.** Siri, the Home Screen's widgets and wallpapers, and the services that only
-   SpringBoard used are turned off.
+3. **Start only what is needed.** 33 of iOS's services are kept, and most of them start only when an app asks. Siri,
+   widgets, wallpapers and the rest are off, and helpers that have nothing to do are ended.
 4. **Open the app straight away.** `ipa-board`, a small system app of our own, takes SpringBoard's place. It gives your
    app its scene, its display and its touches, and opens it as soon as iOS is up. No Home Screen is built.
-5. **Wrap it in Android.** The Android app lists your iOS apps, installs and uninstalls them, pins shortcuts, and stops
-   iOS from its notification.
+5. **Wrap it in Android.** The Android app lists your iOS apps, installs and uninstalls them, pins shortcuts, shows
+   iOS's permission questions, and stops iOS.
 
 The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md),
 [docs/ipa-board.md](docs/ipa-board.md) and [docs/fast-launch.md](docs/fast-launch.md).
 
 ## Features
 
+- **A small download.** Tap **Download iOS**: the app gets only the parts it needs from Apple's server, 1.5 GB, with
+  progress and Pause. No computer is needed.
 - **Install an `.ipa`** with **Import IPA**, or share one to the app. A dialog shows each app's progress, and
   **Cancel** stops an install that iOS has not started yet.
 - **Fast installation** (not in iDroid). A small library in the installer, `ipa-register`, registers only the app you
@@ -107,10 +121,12 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
   on a Poco X3 NFC ([how](docs/optimizations.md#6-faster-graphics-in-flutter-apps)).
 - **Your iOS apps in an Android list.** Tap one to open it. Its menu pins it to the Android home screen or uninstalls
   it, data included.
+- **The engine at a glance.** The home screen shows the memory, processor, processes and storage in use, and which app is
+  running. You can close that app, or stop iOS.
 - **Home-screen shortcuts** open straight into the app.
 - **Permission questions.** When an app asks for the camera or your photos, iOS's question shows as an Android dialog.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
-- **Stop iOS** from the notification when you are done, to save battery and memory.
+- **Stop iOS** from the home screen or the notification when you are done, to save battery and memory.
 - **Settings:** light or dark theme, English or Arabic, sharp or fast graphics, battery optimization, stop iOS, and share logs.
 
 ## Requirements
@@ -120,7 +136,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 | **Processor** | arm64 with LSE atomics |
 | **Kernel** | Linux 4.14+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (as iDroid). |
 | **Memory** | 4 GB RAM or more. Tested with 6 GB and 12 GB; 4 GB is not tested yet. |
-| **Free storage** | about 2.5 GB, plus your apps |
+| **Free storage** | 3 GB for the install, plus your apps |
 | **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 618 is tested. |
 | **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. |
 | **Firmware** | iOS 27.2.1 for iPhone 14 (Apple's software, under Apple's license) |

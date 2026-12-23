@@ -87,7 +87,7 @@ A host process the app starts before iOS boots (`LazyStore.java`, called first i
 
 ### Fetching from Apple
 
-The store reads from the IPSW (`ipswsource.go`, `ipswfile.go`). Tested on a Galaxy S23 Ultra through the mirror.
+The store reads from the IPSW (`ipswsource.go`, `ipswfile.go`). Tested on a Galaxy S23 Ultra, straight from Apple.
 
 The images in the IPSW are encrypted in segments of 1 MiB, compressed one by one. A segment is the least that can be downloaded: a piece of 64 KB costs its whole segment, about 0.4 MB in the dyld cache's image and 0.8 to 0.9 MB in the system's, on average.
 
@@ -103,6 +103,7 @@ The images in the IPSW are encrypted in segments of 1 MiB, compressed one by one
 | Everything, as iDroid does | 10.8 GB |
 | Making the index, once, on a computer | 0.24 GB (measured) |
 | Installing on a phone, with `app.profile` | 1.47 GB (measured): 1.38 GB for the profile, the rest for the preparation |
+| Opening the first app after it | about 8 MB (measured) |
 
 `app.profile` wants 1.03 GB. It lies in 2,023 segments of the dyld cache's image (0.76 GB) and 834 of the system's (0.62 GB). The processor rewrite reads the headers of the libraries it changes, which adds 98 segments (0.04 GB).
 
@@ -179,23 +180,23 @@ Pieces stay as written: plain, in the file. Compression on the phone (pieces kep
 
 The GPU library must have the Adreno 618 patch: iDroid's has it since v0.11.0. Without it the Adreno 618 has no Metal device: the Home Screen draws on the CPU, and apps that need Metal stop at launch.
 
-`install-slim.sh` runs a store of its own while it makes the Data volume, sets up `adb reverse`, writes `files/store.source`, and copies the prefetch profile (`tools/slim/recipes/boot.profile`, or `PROFILE=FILE`; `PROFILE=none` for none) to `files/store.prefetch`. The `adb reverse` goes when the phone is unplugged: run `adb reverse tcp:47124 tcp:47124` again before opening the app. Turn on app mode as in the README, open the app, and watch `files/store-fetch.log`. While the prefetch runs, the app shows its progress (`files/store.progress`: done and total bytes of the profile, bytes fetched, the time of the last failed fetch, and whether the prefetch has ended).
+`install-slim.sh` runs a store of its own while it makes the Data volume, sets up `adb reverse`, writes `files/store.source`, and copies the prefetch profile (`tools/slim/recipes/boot.profile`, or `PROFILE=FILE`; `PROFILE=none` for none) to `files/store.prefetch`. The `adb reverse` goes when the phone is unplugged: run `adb reverse tcp:47124 tcp:47124` again before opening the app. Open an app from IpaEngine's list, and watch `files/store-fetch.log`. While the prefetch runs, the app shows its progress (`files/store.progress`: done and total bytes of the profile, bytes fetched, the time of the last failed fetch, and whether the prefetch has ended).
 
 ## Steps
 
 1. `boot_set.py` and `slim pack`: a root holding only the boot set (done).
 2. ikernel: `PROT_NONE` holes in the cache, the fault step, completion at open, `EFAULT` retry (done).
 3. `fwprep store` with the PC source; the PC server (`slim serve`) (done).
-4. Test: boot set only, then app mode with TestIosBuid. Every part comes from the PC; the log is the first profile. Boot set: done. The Poco reached the Home Screen from `ios-boot.tar`; install and first boot fetched 2.59 GB (the cache 1.36 GB in 64 KB pieces, 1.23 GB of whole files in 8,845 files). App mode: not yet.
+4. Test: boot set only, then app mode with TestIosBuid. Every part comes from the PC; the log is the first profile. Boot set: done. The Poco reached the Home Screen from `ios-boot.tar`; install and first boot fetched 2.59 GB (the cache 1.36 GB in 64 KB pieces, 1.23 GB of whole files in 8,845 files). App mode: done, later, with ipa-board.
 5. Apple source:
    1. `slim mirror`, with a download limit (done).
    2. `fwprep index` and reading files through it (done).
    3. The index of iOS 27.2.1, made through the mirror; its files compared with the local archive (done).
-   4. The store reads from the IPSW: segments, their cache, and the preparation of the dyld cache by pieces (written). 163,623 pieces of ordinary files, 82 MB, are the same as in the archive, and so are 9.3 MB of the dyld cache from six of its files, after the processor rewrite for the Poco.
+   4. The store reads from the IPSW: segments, their cache, and the preparation of the dyld cache by pieces (done). 163,623 pieces of ordinary files, 82 MB, are the same as in the archive, and so are 9.3 MB of the dyld cache from six of its files, after the processor rewrite for the Poco.
    5. The app makes the root from the index, and asks before the first download (done; [Installing from Apple](#installing-from-apple)).
-   6. Test on phones. Galaxy S23 Ultra, through the mirror: installed, iOS started and CountriesSwiftUI opened; the first start took 7 minutes, because the profile lacked what a new iOS needs (it has it now, not measured yet). Galaxy S25 Ultra, streamed, straight from Apple with the app's button: 45% before the session ended, with a pause; its network could not reach Apple's key server, so the two keys were copied to it. Galaxy S23 Ultra, straight from Apple with the app's button and no computer: 9 minutes over Wi-Fi, 1,465.5 MB, no part twice; the first import took 43 s with iOS's first start, and the app opened.
+   6. Test on phones. Galaxy S23 Ultra, through the mirror: installed, iOS started and CountriesSwiftUI opened; the first start took 7 minutes, because the profile lacked what a new iOS needs. It has it now. Galaxy S25 Ultra, streamed, straight from Apple with the app's button: 45% before the session ended, with a pause; its network could not reach Apple's key server, so the two keys were copied to it. Galaxy S23 Ultra, straight from Apple with the app's button and no computer: 9 minutes over Wi-Fi, 1,465.5 MB, no part twice; the first import took 43 s with iOS's first start, and the app opened.
 6. Profiles and background prefetch (done). `slim profile -o boot.profile FETCH.log...` joins a fetch log's ranges by file, in the order iOS first used them; `recipes/boot.profile` is from the boot and TestIosBuid's first launch (14,940 runs, 2.17 GB). At start the store fetches the profile in 1 MiB pieces, four at a time, while iOS boots; while ikernel's own requests are being fetched, one piece at a time goes on. A range being fetched is claimed, and a fetch overlapping it waits for it. When all of it is there the profile becomes `store.prefetch.done`. Prefetched lines in the fetch log have a seventh column, `prefetch`, which `slim profile` leaves out. On the Poco, the first boot reached the Home Screen in about 4 minutes, from about 8: the prefetch fetched 1.43 GB in 126 s, iOS waited on the network only in the first 100 s, and the rest is iOS's own first start.
-7. Lazy names (done). On a computer, thinning the package's root and then listing every folder gave the same 123,670 entries back. The Poco's installed iOS was thinned and three apps opened ([numbers](optimizations.md#what-the-files-themselves-take)). A fresh install of a package made with `-names` is not tested yet.
+7. Lazy names (done). On a computer, thinning the package's root and then listing every folder gave the same 123,670 entries back. The Poco's installed iOS was thinned and three apps opened ([numbers](optimizations.md#what-the-files-themselves-take)). An install from Apple lists its unused entries the same way, and runs on the Galaxy S23 Ultra. A fresh install of a package made with `slim pack -names` is not tested yet.
 
 ## Limits
 
