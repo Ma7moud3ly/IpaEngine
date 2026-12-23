@@ -75,13 +75,9 @@ public final class HomeActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(ui.dp(12), 0, 0, 0);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        ImageButton settings = new ImageButton(this);
-        settings.setImageResource(R.drawable.ic_ipa_gear);
-        settings.setColorFilter(ui.textSecondary);
-        settings.setBackground(null);
-        settings.setContentDescription(getString(R.string.settings_title));
-        settings.setOnClickListener(v -> startActivity(new Intent(this, IpaSettingsActivity.class)));
-        head.addView(settings, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+        headButton(head, R.drawable.ic_ipa_github, R.string.home_github, v -> UpdateCheck.open(this, UpdateSite.home()));
+        headButton(head, R.drawable.ic_ipa_gear, R.string.settings_title,
+                v -> startActivity(new Intent(this, IpaSettingsActivity.class)));
         root.addView(head);
 
         ScrollView scroll = new ScrollView(this);
@@ -103,6 +99,17 @@ public final class HomeActivity extends Activity {
             requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
         if (saved == null) install(getIntent());
         UpdateCheck.onLaunch(this);  // a newer release on GitHub: offered in a dialog
+    }
+
+    /** A button at the end of the header: an icon, and what it does for a screen reader. */
+    private void headButton(LinearLayout head, int icon, int label, View.OnClickListener click) {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(icon);
+        b.setColorFilter(ui.textSecondary);
+        b.setBackground(null);
+        b.setContentDescription(getString(label));
+        b.setOnClickListener(click);
+        head.addView(b, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
     }
 
     @android.annotation.TargetApi(33)

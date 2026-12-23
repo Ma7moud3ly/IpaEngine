@@ -29,6 +29,7 @@
     <string name="home_apps">Apps</string>
     <string name="home_empty">No apps yet. Import an IPA file to start.</string>
     <string name="home_import">Import IPA</string>
+    <string name="home_github">IpaEngine on GitHub</string>
     <string name="home_running">Open</string>
     <!-- An app's menu on the home screen (HomeActivity, IpaApps). -->
     <string name="home_more">More for %1$s</string>

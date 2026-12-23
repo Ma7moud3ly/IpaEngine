@@ -23,6 +23,7 @@
     <string name="home_apps">التطبيقات</string>
     <string name="home_empty">لا توجد تطبيقات بعد. استورد ملف IPA للبدء.</string>
     <string name="home_import">استيراد IPA</string>
+    <string name="home_github">صفحة المشروع على GitHub</string>
     <string name="home_running">مفتوح</string>
 
     <string name="home_more">المزيد لـ %1$s</string>

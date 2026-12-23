@@ -97,8 +97,7 @@ public final class IpaSettingsActivity extends Activity {
         ui.noteRow(g, getString(R.string.settings_version, UpdateCheck.currentVersion(this)), null);
         ui.row(g, getString(R.string.ipa_settings_upstream, getString(R.string.upstream_version)), UPSTREAM.substring("https://".length()),
                 v -> UpdateCheck.open(this, UPSTREAM));
-        ui.row(g, getString(R.string.licenses_gpl), "GPL-3.0-or-later", v -> showAsset("LICENSE", getString(R.string.licenses_gpl)));
-        ui.row(g, getString(R.string.licenses_notices), null, v -> showAsset("NOTICES.txt", getString(R.string.licenses_notices)));
+        ui.row(g, getString(R.string.settings_licenses), "GPL-3.0-or-later", v -> showLicenses());
         ui.text(body, getString(R.string.licenses_body), 13, ui.textSecondary, ui.dp(12));
         ui.text(body, getString(R.string.about_firmware), 13, ui.textSecondary, ui.dp(8));
     }
@@ -143,19 +142,10 @@ public final class IpaSettingsActivity extends Activity {
         }, "share-logs").start();
     }
 
-    /** An asset's text (the license, the notices) in a scrolling dialog. */
-    private void showAsset(String name, String title) {
-        String text;
-        try (InputStream in = getAssets().open(name)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            text = out.toString(StandardCharsets.UTF_8.name());
-        } catch (IOException e) {
-            text = getString(R.string.licenses_missing, name);
-        }
+    /** The app's license, then the notices of the parts from others, in a scrolling dialog. */
+    private void showLicenses() {
         TextView view = new TextView(this);
-        view.setText(text);
+        view.setText(asset("LICENSE") + "\n\n" + getString(R.string.licenses_notices) + "\n\n" + asset("NOTICES.txt"));
         view.setTextSize(12);
         view.setTypeface(Typeface.MONOSPACE);
         view.setTextColor(ui.textPrimary);
@@ -163,7 +153,19 @@ public final class IpaSettingsActivity extends Activity {
         view.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(view);
-        new AlertDialog.Builder(this).setTitle(title).setView(scroll)
+        new AlertDialog.Builder(this).setTitle(R.string.settings_licenses).setView(scroll)
                 .setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    /** An asset's text. */
+    private String asset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toString(StandardCharsets.UTF_8.name());
+        } catch (IOException e) {
+            return getString(R.string.licenses_missing, name);
+        }
     }
 }

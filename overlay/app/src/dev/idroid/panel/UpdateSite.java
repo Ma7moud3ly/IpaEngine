@@ -17,6 +17,11 @@ final class UpdateSite {
 
     private UpdateSite() { }
 
+    /** The project's page. */
+    static String home() {
+        return SITE;
+    }
+
     /** Redirects to the page of the latest release that is no pre-release: its tag is in the address it gives. */
     static String latest() {
         return SITE + "/releases/latest";

@@ -158,7 +158,8 @@ them.
 ## The app's own screens
 
 - `HomeActivity`: the launcher's screen. It lists the IPAs installed in iOS, with their
-  names and icons (`IpaApps.java`, `CgbiPng.java` for Xcode's crushed PNGs). A tap writes
+  names and icons (`IpaApps.java`, `CgbiPng.java` for Xcode's crushed PNGs). The header has the
+  project's GitHub page and the settings. A tap writes
   the app's bundle ID to app mode and opens it. If iOS runs another app, a byte in the FIFO
   `/private/var/idroid/app-open` has ipa-board switch to it; if nobody reads the FIFO, iOS
   restarts.

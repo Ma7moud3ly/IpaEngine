@@ -67,6 +67,8 @@ Storage and times are measured on a Poco X3 NFC (Snapdragon 732G, Adreno 618, Li
 three small apps installed. Install times are for apps of 0.2 to 60 MB, with iDroid's
 installer and with ours in the same iOS; just after iOS starts, ours takes longer (16 to 40 s).
 
+How each of these is done, with its numbers: [Optimizations](docs/optimizations.md).
+
 ## How IpaEngine works
 
 ```mermaid
