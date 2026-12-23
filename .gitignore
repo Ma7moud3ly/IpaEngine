@@ -10,6 +10,7 @@
 !/.gitmodules
 !/overlay.lock
 !/docs/
+!/.github/
 *.dmg.aea.key
 *.tar
 *.log

@@ -10,6 +10,7 @@ overlay/           IpaEngine's files, at the paths they have in iDroid
 tools/             building, making a slim iOS, measuring
 docs/              these documents
 overlay.lock       the iDroid files overlay/ replaces, and the version each was made from
+.github/           the workflow that builds pull requests and publishes releases
 ```
 
 Not tracked: `artifacts/` (prebuilt parts of iDroid's APK), `prebuilt/`, `out/` (the build),

@@ -85,12 +85,50 @@ debug key to yours means uninstalling once, and that deletes the app's data (iOS
 ## Publishing a release
 
 At a start the app compares its version with the latest release of `Ma7moud3ly/IpaEngine` on
-GitHub, and offers a newer one in a dialog with its notes. For a release:
+GitHub, and offers a newer one in a dialog with its notes. Download opens the APK in the browser.
+The app asks once each time its process starts.
 
-1. Tag the commit (`v0.1.0`), then build, so that the APK has that version.
-2. Make a GitHub release of the tag, with the APK as `IpaEngine-v0.1.0.apk`. With another
-   name, the dialog's Download opens the release's page.
-3. Sign every release with the same key.
+GitHub builds and publishes the release (`.github/workflows/build.yml`) when a version tag is
+pushed. The tag has to be on `main`:
+
+```
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+It runs the tests, builds the APK, checks its version and signing certificate, and publishes it as
+`IpaEngine-v0.1.0.apk`, with the commits since the last release as notes. The notes can be edited
+on GitHub afterwards. Last, it checks that the app will find the release.
+
+A tag with a `-`, such as `v0.1.0-rc1`, makes a pre-release, which the app does not offer. A phone
+with `0.1.0-rc1` is not offered `0.1.0` either: install it by hand.
+
+### GitHub secrets
+
+A release needs the signing key, as secrets of the repository: Settings > Secrets and variables >
+Actions > New repository secret. The values are those of `local.properties` ([Signing](#signing)):
+
+| Secret | Value | |
+|---|---|---|
+| `KEYSTORE_BASE64` | the file `storeFile` names, in base64 | required |
+| `KEYSTORE_PASSWORD` | `storePassword` | required |
+| `KEY_ALIAS` | `keyAlias` | only if the keystore has more than one key |
+| `KEY_PASSWORD` | `keyPassword` | only if it is not the same as `storePassword` |
+
+This copies the keystore in base64 to the clipboard (PowerShell):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("path\to\release.jks")) | Set-Clipboard
+```
+
+Every release is signed with the same key, or phones cannot update to it. The workflow stops at
+another one: `CERT_SHA256` in it is the key's certificate. A fork sets its own.
+
+### Pull requests
+
+A pull request to `main` runs the tests and builds the APK, without the secrets. The APK is on the
+run's page for 14 days. It is signed with a key made for that run, so it does not install over
+a release. Changes to the docs alone do not start a build.
 
 ## Moving to a new iDroid release
 
@@ -104,6 +142,9 @@ the version the override was made from, the override, and the new version. A cle
 needs nothing more. A conflict is left in the file between `<<<<<<< overlay` and
 `>>>>>>> upstream`. Resolve it, then build: the build refuses files with conflict marks.
 Then commit the submodule, `overlay.lock` and `overlay/` together.
+
+Set `IDROID_TAG` and `IDROID_SHA256` in `.github/workflows/build.yml` to the new release and its APK's
+checksum, which GitHub shows on the release's page.
 
 Files that disappeared upstream are reported and kept; move their changes to what replaced
 them.

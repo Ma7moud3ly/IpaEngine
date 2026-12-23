@@ -23,6 +23,8 @@ sh tools/overlay/build.sh
 - `prebuilt.sh` takes the Mac-built and GPU parts from the APK into `artifacts/`. Run it once for each iDroid release.
 - `build.sh` builds `out/ipa-engine.apk`, signed with your key if you set one in `local.properties` (see [Signing](overlay.md#signing)). If not, it creates a debug key and uses that.
 
+GitHub builds the APK for pull requests and releases ([Publishing a release](overlay.md#publishing-a-release)).
+
 [overlay.md](overlay.md) covers the layout, the overrides and moving to a new iDroid release (`tools/overlay/sync.sh`).
 
 iDroid's GPU library runs on the Adreno 618 since v0.11.0 (its `16-bit-storage-buffer-access-leaves-the-floor-Adreno.patch`).
