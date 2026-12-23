@@ -6,10 +6,15 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -23,7 +28,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * IpaEngine's settings: theme, language, graphics, running in the background, stopping iOS,
- * sharing logs, and the version and licenses. iDroid's settings (SettingsActivity) stay in the app
+ * sharing logs, the version with a check for updates, and the licenses. iDroid's settings (SettingsActivity) stay in the app
  * for MainActivity's own links.
  */
 public final class IpaSettingsActivity extends Activity {
@@ -31,6 +36,8 @@ public final class IpaSettingsActivity extends Activity {
 
     private Ui ui;
     private LinearLayout body;
+    private TextView updateDetail;  // under the version: what the check for updates found
+    private boolean checking;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -94,12 +101,75 @@ public final class IpaSettingsActivity extends Activity {
         ui.row(g, getString(R.string.settings_logs), getString(R.string.settings_logs_detail), v -> shareLogs());
 
         g = ui.card(body, getString(R.string.ipa_settings_about));
-        ui.noteRow(g, getString(R.string.settings_version, UpdateCheck.currentVersion(this)), null);
+        versionRow(g);
         ui.row(g, getString(R.string.ipa_settings_upstream, getString(R.string.upstream_version)), UPSTREAM.substring("https://".length()),
                 v -> UpdateCheck.open(this, UPSTREAM));
         ui.row(g, getString(R.string.settings_licenses), "GPL-3.0-or-later", v -> showLicenses());
         ui.text(body, getString(R.string.licenses_body), 13, ui.textSecondary, ui.dp(12));
         ui.text(body, getString(R.string.about_firmware), 13, ui.textSecondary, ui.dp(8));
+    }
+
+    /** The version, a small button that checks for updates beside it, and the check's result under it. */
+    private void versionRow(LinearLayout group) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        ui.label(words, getString(R.string.settings_version, UpdateCheck.currentVersion(this)), 16, ui.textPrimary)
+                .setTypeface(Typeface.DEFAULT_BOLD);
+        updateDetail = ui.label(words, checking ? getString(R.string.update_checking) : "", 13, ui.textSecondary);
+        updateDetail.setVisibility(checking ? View.VISIBLE : View.GONE);
+        row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView check = new TextView(this);
+        check.setText(R.string.settings_update);
+        check.setTextSize(12);
+        check.setTextColor(ui.accent);
+        check.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        check.setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(ui.accent & 0x00FFFFFF | 0x1F000000);
+        shape.setCornerRadius(ui.dp(16));
+        check.setBackground(new RippleDrawable(ColorStateList.valueOf(ui.accent & 0x00FFFFFF | 0x33000000), shape, shape));
+        check.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View v, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(v, info);
+                info.setClassName(android.widget.Button.class.getName());
+            }
+        });
+        check.setOnClickListener(v -> checkUpdate());
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        at.setMarginStart(ui.dp(12));
+        row.addView(check, at);
+        group.addView(row);
+    }
+
+    /** Asks GitHub for a newer release: says what it found under the version, and offers a newer one in the dialog. */
+    private void checkUpdate() {
+        if (checking) return;
+        checking = true;
+        found(getString(R.string.update_checking), ui.textSecondary);
+        UpdateCheck.check(this, (newer, error) -> {
+            checking = false;
+            if (isFinishing() || isDestroyed()) return;
+            if (newer != null) {
+                found(getString(R.string.update_available, newer.version), ui.ok);
+                UpdateCheck.offer(this, newer, false);
+            } else if (error == null || error.equals("HTTP 404")) {  // 404: the project has no release yet
+                found(getString(R.string.update_latest, UpdateCheck.currentVersion(this)), ui.ok);
+            } else {
+                found(getString(R.string.update_failed, error), ui.error);
+            }
+        });
+    }
+
+    private void found(String text, int color) {
+        updateDetail.setText(text);
+        updateDetail.setTextColor(color);
+        updateDetail.setVisibility(View.VISIBLE);
     }
 
     private void allowBackground() {

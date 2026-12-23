@@ -86,7 +86,8 @@ debug key to yours means uninstalling once, and that deletes the app's data (iOS
 
 At a start the app compares its version with the latest release of `Ma7moud3ly/IpaEngine` on
 GitHub, and offers a newer one in a dialog with its notes. Download opens the APK in the browser.
-The app asks once each time its process starts.
+The app asks once each time its process starts, and when **Check for updates** in the settings is
+tapped.
 
 GitHub builds and publishes the release (`.github/workflows/build.yml`) when a version tag is
 pushed. The tag has to be on `main`:
@@ -232,7 +233,8 @@ them.
   iOS claims it. When everything is installed it closes and the home screen
   lists the new apps.
 - `IpaSettingsActivity`: the settings, in place of iDroid's: theme, language, graphics, battery
-  optimization, Stop iOS, Share logs, the version, the credit to iDroid and the licenses.
+  optimization, Stop iOS, Share logs, the version with **Check for updates** beside it, the credit to
+  iDroid and the licenses.
   The launcher's Settings shortcut (`app/res/xml/shortcuts.xml`) and the home screen's
   gear open it.
 - `IdleHelpers`: ends seven iOS helpers (the installer's, the icon service and four that run at
