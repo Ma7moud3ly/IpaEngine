@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -104,14 +105,20 @@ func netInstallCmd(args []string) error {
 	if len(ranges) > 0 {
 		stop := make(chan struct{})
 		go func() {
+			before := int64(-1)
 			for {
 				select {
 				case <-stop:
 					return
 				case <-time.After(500 * time.Millisecond):
-					if t := s.prog.total.Load(); t > 0 {
-						fmt.Println("progress", s.prog.done.Load(), t)
+					t := s.prog.total.Load()
+					if t == 0 {
+						continue
 					}
+					if before < 0 {
+						before = downloadedBefore(filepath.Join(dir, totalFile), t)
+					}
+					fmt.Println("progress", before+s.prog.done.Load(), before+t)
 				}
 			}
 		}()
@@ -124,8 +131,25 @@ func netInstallCmd(args []string) error {
 	if err := os.Rename(work, r); err != nil {
 		return err
 	}
+	os.Remove(filepath.Join(dir, totalFile))
 	fmt.Println("step done")
 	return nil
+}
+
+// totalFile, beside the root, has the size of the whole download step, for a run that goes on
+// after a stop: that one only knows what is left.
+const totalFile = "net-install.total"
+
+// downloadedBefore is how much of the download step earlier runs did, with left still to do.
+// The first run writes its size to file.
+func downloadedBefore(file string, left int64) int64 {
+	if b, err := os.ReadFile(file); err == nil {
+		if total, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil && total >= left {
+			return total - left
+		}
+	}
+	os.WriteFile(file, []byte(strconv.FormatInt(left, 10)), 0o600) // without it only the numbers are off
+	return 0
 }
 
 // Names -----------------------------------------------------------------------------------
@@ -175,7 +199,7 @@ func isHostRead(p string) bool {
 // ranges, what is downloaded next, has some of it.
 func makeNetRoot(root string, ix *netIndex, ranges []profilePiece) error {
 	dir := filepath.Dir(root)
-	for _, p := range []string{root, filepath.Join(dir, namesFile), filepath.Join(dir, namesIndex)} {
+	for _, p := range []string{root, filepath.Join(dir, namesFile), filepath.Join(dir, namesIndex), filepath.Join(dir, totalFile)} {
 		if err := os.RemoveAll(p); err != nil {
 			return err
 		}

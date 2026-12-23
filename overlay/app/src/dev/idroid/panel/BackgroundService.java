@@ -26,6 +26,7 @@ public final class BackgroundService extends Service {
     private static final int NOTIFICATION = 2;
 
     private static volatile BackgroundService running;
+    private IdleHelpers helpers;
 
     static void start(Context c) {
         try {
@@ -53,6 +54,10 @@ public final class BackgroundService extends Service {
             return START_NOT_STICKY;
         }
         running = this;
+        if (helpers == null) {
+            helpers = new IdleHelpers(this);
+            helpers.start();
+        }
         CharSequence title = Device.current(this).words(getString(R.string.running_title));
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, getString(R.string.running_channel),
@@ -107,6 +112,7 @@ public final class BackgroundService extends Service {
     @Override
     public void onDestroy() {
         if (running == this) running = null;
+        if (helpers != null) helpers.interrupt();
         super.onDestroy();
     }
 

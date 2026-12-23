@@ -39,7 +39,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * The dialog of an IPA import, in place of iDroid's installation history: each IPA picked
  * with a progress bar, its stage and its percentage. Unpacking is measured in bytes against
  * the payload's size; iOS's steps (checking, moving, registering) follow at fixed points.
- * While iOS starts, the stage says what the lazy store fetches. Cancel stops the jobs not yet
+ * While iOS downloads parts of itself, the stage says so with the percentage or the MB, and a
+ * note tells that iOS's first start takes longer. Cancel stops the jobs not yet
  * claimed by iOS. When all are installed it closes and the home screen lists the new apps; a
  * failure stays shown until Close.
  *
@@ -96,6 +97,7 @@ final class InstallDialog {
     private Button action;
     private String last;
     private String fetching;  // what the lazy store does, or null
+    private final FetchProgress.OnDemand onDemand = new FetchProgress.OnDemand();
     private boolean closing, finished;
     private long opened;
 
@@ -137,6 +139,11 @@ final class InstallDialog {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         sp.topMargin = ui.dp(14);
         card.addView(scroll, sp);
+
+        String[] installed = new java.io.File(Kernel.home(activity),
+                "root/private/var/containers/Bundle/Application").list();
+        if (installed == null || installed.length == 0)  // iOS has never installed an app
+            ui.text(card, activity.getText(R.string.install_first_start), 13, ui.textSecondary, ui.dp(14));
 
         action = new Button(activity);
         action.setAllCaps(false);
@@ -188,8 +195,9 @@ final class InstallDialog {
         FetchProgress.State s = FetchProgress.read(activity);
         if (s == null) return null;
         if (s.failing()) return LazyStore.unreachable(activity);
-        return s.prefetching()
-                ? activity.getString(R.string.start_fetching_percent, (int) (100 * s.done / s.total)) : null;
+        if (s.prefetching()) return activity.getString(R.string.start_fetching_percent, (int) (100 * s.done / s.total));
+        long mb = onDemand.megabytes(s);
+        return mb < 0 ? null : activity.getString(R.string.start_fetching_mb, mb);
     }
 
     private void render(List<InstallJobs.Job> all) {
@@ -320,7 +328,10 @@ final class InstallDialog {
     }
 
     private String stageText(InstallJobs.Job j) {
-        if (fetching != null && "waiting".equals(j.stage)) return fetching;
+        if (fetching != null && !j.finished()) {
+            // Unpacking is Android's own work: iOS downloads beside it.
+            if (!"unpacking".equals(j.stage) && !"queued".equals(j.stage)) return fetching;
+        }
         int res;
         switch (j.stage) {
             case "queued": res = R.string.ipa_queued_job; break;

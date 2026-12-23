@@ -49,6 +49,30 @@ final class FetchProgress {
         }
     }
 
+    /**
+     * The parts iOS asks for by itself, which are in no profile: says so with the MB since the
+     * first look, while they come. One thread.
+     */
+    static final class OnDemand {
+        /** A pause this long (ms) between two fetches is still the same download. */
+        private static final long PAUSE_MS = 4000;
+        private long first = -1, last, grewAt;
+
+        /** The MB fetched so far, or -1 when nothing is being fetched. */
+        long megabytes(State s) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (first < 0 || s.fetched < last) {
+                first = last = s.fetched;
+                return -1;
+            }
+            if (s.fetched > last) {
+                last = s.fetched;
+                grewAt = now;
+            }
+            return grewAt != 0 && now - grewAt < PAUSE_MS ? last - first >> 20 : -1;
+        }
+    }
+
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
     private AlertDialog dialog;

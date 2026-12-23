@@ -11,8 +11,8 @@
     <string name="fetch_hide">إخفاء</string>
 
     <string name="start_starting">جارٍ البدء…</string>
-    <string name="start_fetching">جارٍ جلب المكتبات المطلوبة…</string>
     <string name="start_fetching_percent">جارٍ جلب المكتبات المطلوبة… %1$d%%</string>
+    <string name="start_fetching_mb">جارٍ تنزيل ملفات iOS… %1$d م.ب</string>
 
     <string name="setup_body">يشغّل تطبيقات iPhone (ملفات IPA) على هذا الهاتف.</string>
     <string name="setup_ios">iOS</string>
@@ -32,10 +32,10 @@
     <string name="setup_continue">متابعة</string>
 
     <string name="home_apps">التطبيقات</string>
-    <string name="home_empty">لا توجد تطبيقات بعد. استورد ملف IPA للبدء.</string>
+    <string name="home_empty">استورد ملف IPA للبدء.</string>
     <string name="home_import">استيراد IPA</string>
     <string name="home_github">صفحة المشروع على GitHub</string>
-    <string name="home_running">مفتوح</string>
+    <string name="home_running">يعمل الآن</string>
 
     <string name="home_more">المزيد لـ %1$s</string>
     <string name="home_pin">إضافة إلى الشاشة الرئيسية</string>
@@ -48,6 +48,24 @@
     <string name="home_uninstall_failed">تعذر حذف بعض ملفات التطبيق.</string>
     <string name="home_gone">هذا التطبيق لم يعد مثبتًا.</string>
     <string name="home_gone_shortcut">أُزيل %1$s.</string>
+    <string name="home_empty_title">لا توجد تطبيقات بعد</string>
+    <string name="home_close">إغلاق %1$s</string>
+    <string name="home_closing">جارٍ الإغلاق…</string>
+    <string name="engine_on">المحرك يعمل</string>
+    <string name="engine_off">المحرك متوقف</string>
+    <string name="engine_off_detail">يبدأ عند فتح أي تطبيق.</string>
+    <string name="engine_app">%1$s مفتوح</string>
+    <string name="engine_no_app">لا يوجد تطبيق مفتوح</string>
+    <string name="engine_stopping">جارٍ الإيقاف…</string>
+    <string name="engine_memory">الذاكرة</string>
+    <string name="engine_processor">المعالج</string>
+    <string name="engine_processes">العمليات</string>
+    <string name="engine_storage">التخزين</string>
+    <string name="limit_title">قد يغلق أندرويد تطبيقاتك</string>
+    <string name="limit_text">يسمح أندرويد بـ 32 عملية في الخلفية. قد تحتاج التطبيقات الكبيرة إلى أكثر، فتُغلق من تلقاء نفسها.</string>
+    <string name="limit_fix">إصلاح</string>
+    <string name="limit_later">لاحقًا</string>
+    <string name="setup_limit_on">موصى به. يوقف أندرويد العمليات بعد 32، فقد تُغلق التطبيقات الكبيرة من تلقاء نفسها.</string>
 
     <string name="ipa_settings_general">عام</string>
     <string name="ipa_graphics">الرسومات</string>
@@ -63,6 +81,7 @@
 
     <string name="install_title">جارٍ التثبيت</string>
     <string name="install_preparing">جارٍ التحضير…</string>
+    <string name="install_first_start">يبدأ iOS لأول مرة ويجهّز نفسه. يستغرق ذلك بضع دقائق، مرة واحدة فقط.</string>
     <string name="install_done">تم التثبيت</string>
     <string name="install_failed_title">فشل التثبيت</string>
     <string name="install_count">%1$d من %2$d</string>

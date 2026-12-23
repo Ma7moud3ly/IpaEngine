@@ -25,7 +25,7 @@ import android.widget.TextView;
 
 /**
  * IpaEngine's first-run screen, in place of iDroid's guide: one page of checks (processor,
- * kernel, memory, storage, iOS installed, Android's background limits) and Continue, which
+ * kernel, memory, storage, iOS installed, Android's background limits, which stop nobody) and Continue, which
  * opens the home screen. When iOS is missing the page downloads it from Apple after a tap that
  * shows the size (IosDownloadService), or says how to install it from a computer.
  */
@@ -144,11 +144,10 @@ public final class IpaSetupActivity extends Activity {
 
         ui.text(body, getText(R.string.setup_background), 13, ui.textSecondary, ui.dp(20));
         Setup.Phantom p = Setup.phantom(this);
-        ok &= p != Setup.Phantom.ON;
-        check(R.string.phantom_item, getString(p == Setup.Phantom.ON ? R.string.phantom_on
+        check(R.string.phantom_item, getString(p == Setup.Phantom.ON ? R.string.setup_limit_on
                 : p == Setup.Phantom.ADB ? R.string.phantom_adb_confirmed
                 : p == Setup.Phantom.OFF ? R.string.phantom_off : R.string.phantom_not_needed),
-                p == Setup.Phantom.ON ? ui.error : ui.ok);
+                p == Setup.Phantom.ON ? ui.warn : ui.ok);
         if (p == Setup.Phantom.ON) phantom();
 
         boolean battery = Setup.batteryUnrestricted(this);
@@ -243,7 +242,8 @@ public final class IpaSetupActivity extends Activity {
 
     private void done() {
         Setup.markDone(this);
-        startActivity(new Intent(this, HomeActivity.class));
+        startActivity(new Intent(this, HomeActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
 

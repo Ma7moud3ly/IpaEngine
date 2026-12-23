@@ -710,8 +710,8 @@ func appMode(root string) bool {
 	return err == nil && len(bytes.TrimSpace(b)) > 0
 }
 
-// Bump whenever appModeDisabledLabels or the extensions pruneAppMode removes change.
-const appModePruneVersion = "app-v3\n"
+// Bump whenever appModeDisabledLabels, ipaBoardJobs or the extensions pruneAppMode removes change.
+const appModePruneVersion = "app-v4\n"
 
 // appModeStamp is what app mode adds to .launchd.pruned: turning app mode on or off prunes
 // again from .orig.
@@ -764,7 +764,7 @@ var appModeKeptExtensions = map[string]bool{
 // pruneAppMode takes out of a pruned cache what the Home Screen alone uses: the daemons in
 // appModeDisabledLabels and the widget and poster (wallpaper) extensions. The Home Screen
 // then has no widgets and no wallpaper. With board, SpringBoard's job runs ipa-board and
-// keeps only ipaBoardServices.
+// keeps only ipaBoardServices, and of the other daemons only ipaBoardJobs stay.
 func pruneAppMode(doc map[string]any, board bool) {
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
 		off := map[string]bool{}
@@ -774,7 +774,7 @@ func pruneAppMode(doc map[string]any, board bool) {
 		for key, rawJob := range lds {
 			job, _ := rawJob.(map[string]any)
 			label, _ := job["Label"].(string)
-			if off[label] {
+			if off[label] || board && !ipaBoardJobs[label] {
 				delete(lds, key)
 			} else if board && label == "com.apple.SpringBoard" {
 				job["ProgramArguments"] = []any{"/" + ipaBoardExe}

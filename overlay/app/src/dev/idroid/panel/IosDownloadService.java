@@ -37,7 +37,7 @@ import java.util.Arrays;
  */
 public final class IosDownloadService extends Service {
     /** What the first start downloads, about (docs/lazy-store.md). */
-    static final long SIZE = 1_800_000_000L;
+    static final long SIZE = 2_000_000_000L;
     /** What the root needs on the phone, about. */
     static final long SPACE = 3_000_000_000L;
 
@@ -50,7 +50,8 @@ public final class IosDownloadService extends Service {
     private static volatile boolean running, stopped;
     private static volatile Process process;
     private static volatile String step = "", error;
-    private static volatile long done, total, downloadSince;
+    private static volatile long done, total;
+    private static volatile long since, doneBefore = -1;  // this run's first progress: its time, and what earlier runs did
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private PowerManager.WakeLock wake;
@@ -99,9 +100,10 @@ public final class IosDownloadService extends Service {
         int p = permille();
         if (p < 0) return c.getString(R.string.setup_ios_preparing);
         String s = c.getString(R.string.fetch_progress, p / 10, mb(done), mb(total));
-        double elapsed = (System.nanoTime() - downloadSince) / 1e9;
-        if (elapsed < 10 || done * 100 < total) return s;
-        return s + "\n" + c.getString(R.string.time_left, Setup.duration(c, (long) (elapsed * (total - done) / done)));
+        double elapsed = (System.nanoTime() - since) / 1e9;
+        long got = done - doneBefore;
+        if (elapsed < 10 || got * 100 < total - doneBefore) return s;
+        return s + "\n" + c.getString(R.string.time_left, Setup.duration(c, (long) (elapsed * (total - done) / got)));
     }
 
     private static String mb(long n) {
@@ -205,11 +207,16 @@ public final class IosDownloadService extends Service {
                 String[] w = line.split(" ", 3);
                 if (w[0].equals("step") && w.length == 2) {
                     done = total = 0;
-                    downloadSince = System.nanoTime();
+                    doneBefore = -1;
                     step = w[1];
                     complete = w[1].equals("done");
                 } else if (w[0].equals("progress") && w.length == 3) {
-                    done = Long.parseLong(w[1]);
+                    long now = Long.parseLong(w[1]);
+                    if (doneBefore < 0) {
+                        since = System.nanoTime();
+                        doneBefore = now;
+                    }
+                    done = now;
                     total = Long.parseLong(w[2]);
                 } else if (w[0].equals("error")) {
                     failure = line.substring(5).trim();

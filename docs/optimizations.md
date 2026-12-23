@@ -136,8 +136,19 @@ system app, takes its place: it gives the app a scene, a display and touches.
 These were measured on 19 December 2026. Later starts on the same phone took longer, up to about
 60 s; the cause is not known yet.
 
-- **Fewer services.** App mode turns off 20 background services (`appModeDisabledLabels` in
-  `launchd.go`), half of them Siri's, and the widgets and wallpapers.
+- **Only the services an app uses.** App mode keeps 33 of iOS's services (`ipaBoardJobs` in
+  `board.go`), and most of those start only when an app asks for them. On the Galaxy S23 Ultra
+  (23 December 2026):
+
+  | | Before | Now |
+  |---|---|---|
+  | Child processes just after an app opens | about 127 | 27 to 28 |
+  | iOS's start to the app's first picture | 21.4 s | 4.8 s |
+
+  Android 12 on allows 32 child processes. With sound, networking and the installer started as
+  well there were up to 37, so an app can still pass 32: the home screen says so while
+  Android's limit is on. `IdleHelpers` ends seven helpers once they are idle: on the S23
+  25 processes stay with an app open, and 28 for half a minute after an import.
 - **Switching apps.** `ipa-board` ends one app and opens the next while iOS keeps running: usually
   2 to 3 s, instead of about 50 s when iOS restarted.
 - **Closed apps come back.** An app that ends by itself is opened again, up to 5 short runs in a row.
@@ -214,10 +225,12 @@ seconds after iOS starts are slower and do not count.
 |---|---|
 | Keep whole libraries of the dyld cache | 4.32 GB, more than by pages (4.06 GB), and libraries loaded while running were missing |
 | ClarityBoard, Apple's simpler Home Screen | Took as long as SpringBoard and never opened the app |
-| Turn off `geod` or `sleepd` | Other services kept asking for them and used the processor all the time |
+| Hide the XPC services `backboardd` starts (`com.apple.datamigrator`, `UserFontManager` and others) | iOS waited for them and no app opened |
+| Turn off `logd_helper` alone | `logd` ended and started again without end; both are off now |
+| Turn off `geod` or `sleepd` | Other services kept asking for them and used the processor all the time. With `ipaBoardJobs` those services are off as well, and so are these |
 
 ## What is next
 
 1. Fetch iOS from Apple's servers.
-2. Start only the services an app needs ([fast-launch.md](fast-launch.md), step 3).
+2. Run with Android's limit of 32 child processes on: measure apps with camera, web pages and video.
 3. Measure app mode's memory.

@@ -335,9 +335,11 @@ func (s *store) prefetchIPSW(profile string, ranges []profilePiece) error {
 		fail(err)
 		return err
 	}
+	var total int64
 	for _, w := range work {
-		s.prog.total.Add(w.bytes)
+		total += w.bytes
 	}
+	s.prog.total.Add(total) // at once: net-install takes the first total it sees
 	var next, failed, fetched atomic.Int64
 	var wg sync.WaitGroup
 	for w := range ipswWorkers {

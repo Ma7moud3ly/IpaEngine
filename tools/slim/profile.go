@@ -12,7 +12,8 @@ import (
 // profile makes a prefetch profile from fwprep store's fetch logs: the ranges iOS fetched, one
 // line each ("NAME\tOFFSET\tLENGTH"), the overlapping and adjacent ones of a file joined, in
 // the order iOS first used them. A store given the profile fetches them ahead of iOS. Lines the
-// store fetched ahead (a seventh column, "prefetch") are left out.
+// store fetched ahead (a seventh column, "prefetch") are left out. A profile among the logs is
+// joined with them.
 func profile(args []string) error {
 	var out string
 	var logs []string
@@ -41,6 +42,9 @@ func profile(args []string) error {
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			c := strings.Split(sc.Text(), "\t")
+			if len(c) == 3 { // a profile's line: before the logs', in its own order
+				c = []string{strconv.Itoa(len(files)), c[0], c[1], c[2], "", ""}
+			}
 			if len(c) < 6 || len(c) > 6 && c[6] == "prefetch" {
 				continue
 			}

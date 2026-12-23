@@ -33,7 +33,9 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | File | What it does |
 |---|---|
 | **Screens** | |
-| `HomeActivity.java` | The app list, each app's menu, Import IPA |
+| `HomeActivity.java` | The engine's card, the app list, each app's menu, Import IPA |
+| `EngineUsage.java` | Memory, processor, processes and storage the app uses |
+| `IdleHelpers.java` | Ends iOS's helpers that have nothing to do |
 | `OpenActivity.java` | A shortcut's start: opens its app |
 | `MainActivity.java` (override) | The screen iOS draws on |
 | `StartScreen.java`, `BootAnimation.java` (override) | What shows until the app has its first picture |
@@ -120,7 +122,7 @@ The recipes in `slim/recipes/`:
 | File | What it lists |
 |---|---|
 | `boot.json` | What must be on the phone before anything is fetched |
-| `app.profile` | What to prefetch for app mode (1.11 GB) |
+| `app.profile` | What to prefetch for app mode, a new iOS's first start included (1.32 GB) |
 | `unused.txt` | Files and folders to leave out: Siri and others that no app used (`slim pack -skip`) |
 | `boot.profile` | What to prefetch for the Home Screen (2.17 GB) |
 | `app2-install.json` | What making the Data volume reads; `boot_set.py` takes it |

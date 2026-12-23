@@ -18,8 +18,6 @@ import android.os.SystemClock;
  */
 final class StartScreen {
     private static final long FRAME_MS = 33, IDLE_MS = 250, READ_MS = 500;
-    /** Bytes fetched this recently (ms) count as fetching. */
-    private static final long FETCHING_MS = 3000;
     private static final int NAME_MAX = 28;
 
     private final Context context;
@@ -32,7 +30,8 @@ final class StartScreen {
     private Bitmap icon;
     private String name = "", message = "";
     private float progress = -1;
-    private long readAt, fetched = -1, fetchedAt;
+    private long readAt;
+    private FetchProgress.OnDemand onDemand;
 
     StartScreen(Context c, PanelView p) {
         context = c.getApplicationContext();
@@ -44,8 +43,7 @@ final class StartScreen {
         synchronized (this) { running = true; }
         message = context.getString(R.string.start_starting);
         progress = -1;
-        fetched = -1;
-        fetchedAt = 0;
+        onDemand = new FetchProgress.OnDemand();
         publish();
         main.removeCallbacks(tick);
         main.post(tick);
@@ -96,15 +94,14 @@ final class StartScreen {
         String says = context.getString(R.string.start_starting);
         float share = -1;
         if (s != null) {
-            if (fetched >= 0 && s.fetched > fetched) fetchedAt = now;
-            fetched = s.fetched;
+            long mb = onDemand.megabytes(s);
             if (s.failing()) {
                 says = LazyStore.unreachable(context);
             } else if (s.prefetching()) {
                 share = (float) s.done / s.total;
                 says = context.getString(R.string.start_fetching_percent, (int) (share * 100));
-            } else if (fetchedAt != 0 && now - fetchedAt < FETCHING_MS) {
-                says = context.getString(R.string.start_fetching);
+            } else if (mb >= 0) {
+                says = context.getString(R.string.start_fetching_mb, mb);
             }
         }
         message = says;

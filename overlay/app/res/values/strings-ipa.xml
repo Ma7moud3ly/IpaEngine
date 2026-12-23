@@ -15,8 +15,8 @@
 
     <!-- The start screen's line under the app's name (StartScreen). -->
     <string name="start_starting">Starting…</string>
-    <string name="start_fetching">Fetching required libraries…</string>
     <string name="start_fetching_percent">Fetching required libraries… %1$d%%</string>
+    <string name="start_fetching_mb">Downloading iOS files… %1$d MB</string>
 
     <!-- The first-run screen (IpaSetupActivity). -->
     <string name="setup_body">Runs iPhone apps (IPA files) on this phone.</string>
@@ -38,10 +38,10 @@
 
     <!-- The home screen (HomeActivity). -->
     <string name="home_apps">Apps</string>
-    <string name="home_empty">No apps yet. Import an IPA file to start.</string>
+    <string name="home_empty">Import an IPA file to start.</string>
     <string name="home_import">Import IPA</string>
     <string name="home_github">IpaEngine on GitHub</string>
-    <string name="home_running">Open</string>
+    <string name="home_running">Running</string>
     <!-- An app's menu on the home screen (HomeActivity, IpaApps). -->
     <string name="home_more">More for %1$s</string>
     <string name="home_pin">Add to home screen</string>
@@ -54,6 +54,24 @@
     <string name="home_uninstall_failed">Some of the app\'s files could not be deleted.</string>
     <string name="home_gone">This app is no longer installed.</string>
     <string name="home_gone_shortcut">%1$s is uninstalled.</string>
+    <string name="home_empty_title">No apps yet</string>
+    <string name="home_close">Close %1$s</string>
+    <string name="home_closing">Closing…</string>
+    <string name="engine_on">Engine is running</string>
+    <string name="engine_off">Engine is off</string>
+    <string name="engine_off_detail">It starts when you open an app.</string>
+    <string name="engine_app">%1$s is open</string>
+    <string name="engine_no_app">No app is open</string>
+    <string name="engine_stopping">Stopping…</string>
+    <string name="engine_memory">Memory</string>
+    <string name="engine_processor">Processor</string>
+    <string name="engine_processes">Processes</string>
+    <string name="engine_storage">Storage</string>
+    <string name="limit_title">Android may close your apps</string>
+    <string name="limit_text">Android allows 32 background processes. Bigger apps can need more, and then close by themselves.</string>
+    <string name="limit_fix">Fix it</string>
+    <string name="limit_later">Later</string>
+    <string name="setup_limit_on">Recommended. Android stops processes beyond 32, so bigger apps can close by themselves.</string>
 
     <!-- The settings (IpaSettingsActivity). -->
     <string name="ipa_settings_general">General</string>
@@ -73,6 +91,7 @@
     <!-- The installation dialog (InstallDialog). -->
     <string name="install_title">Installing</string>
     <string name="install_preparing">Preparing…</string>
+    <string name="install_first_start">iOS starts for the first time and gets ready. This takes a few minutes, only once.</string>
     <string name="install_done">Installed</string>
     <string name="install_failed_title">Installation failed</string>
     <string name="install_count">%1$d of %2$d</string>

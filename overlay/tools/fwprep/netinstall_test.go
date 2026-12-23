@@ -174,3 +174,12 @@ func TestDownloadRetries(t *testing.T) {
 		srv.Close()
 	}
 }
+
+func TestDownloadedBefore(t *testing.T) {
+	file := filepath.Join(t.TempDir(), totalFile)
+	for i, c := range []struct{ left, want int64 }{{1757, 0}, {993, 764}, {10, 1747}, {2000, 0}, {1500, 500}} {
+		if got := downloadedBefore(file, c.left); got != c.want {
+			t.Errorf("%d: %d left: %d before, want %d", i, c.left, got, c.want)
+		}
+	}
+}

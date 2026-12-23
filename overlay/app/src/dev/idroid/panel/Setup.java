@@ -72,7 +72,7 @@ final class Setup {
         if (!Kernel.hasFirmware(c)) return true;
         if (new File(Kernel.home(c), "setup-by-script").exists()) return false;
         if (needsMacGuide(c)) return true;
-        return !prefs(c).getBoolean(DONE, false) || phantom(c) == Phantom.ON;
+        return !prefs(c).getBoolean(DONE, false);
     }
 
     static void markDone(Context c) {

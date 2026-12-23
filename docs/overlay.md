@@ -157,7 +157,11 @@ them.
 
 ## The app's own screens
 
-- `HomeActivity`: the launcher's screen. It lists the IPAs installed in iOS, with their
+- `HomeActivity`: the launcher's screen. The card at the top says whether iOS runs, shows what
+  the app uses (`EngineUsage`: memory, processor, processes, storage) and has Stop
+  (`StopRuntime.engine`). The app that runs has a green dot and a button that closes it
+  (`IpaApps.close`). While Android's child-process limit is on, a card opens
+  `IpaSetupActivity`; the limit does not stop the setup. The screen lists the IPAs installed in iOS, with their
   names and icons (`IpaApps.java`, `CgbiPng.java` for Xcode's crushed PNGs). The header has the
   project's GitHub page and the settings. A tap writes
   the app's bundle ID to app mode and opens it. If iOS runs another app, a byte in the FIFO
@@ -181,7 +185,8 @@ them.
 - `InstallDialog`: the dialog of an import, in place of iDroid's installation history. Each
   IPA has a bar, its stage and a percentage: unpacking counts bytes against the payload's
   size, then iOS's steps (waiting, checking, copying, registering) follow at fixed points.
-  While iOS starts, the stage shows the lazy store's prefetch or its error.
+  While iOS downloads parts of itself, the stage shows the percentage or the MB, or the error.
+  At iOS's first start a note says that it takes a few minutes.
   Cancel stops a job that is queued or unpacking, or takes it back from iOS's inbox before
   iOS claims it. When everything is installed it closes and the home screen
   lists the new apps.
@@ -189,6 +194,10 @@ them.
   optimization, Stop iOS, Share logs, the version, the credit to iDroid and the licenses.
   The launcher's Settings shortcut (`app/res/xml/shortcuts.xml`) and the home screen's
   gear open it.
+- `IdleHelpers`: ends seven iOS helpers (the installer's, the icon service and four that run at
+  start) once each has used no processor time for 20 seconds; launchd starts them again on
+  demand. It waits while an app installs or the lazy store fetches files. `BackgroundService`
+  runs it while iOS runs.
 - `IpaSetupActivity`: the first-run screen. It checks the processor, kernel, memory,
   storage, whether iOS is installed, and Android's background limits, in place of iDroid's
   guide. Without iOS it offers the download from Apple, with its size, and shows its progress
@@ -197,7 +206,7 @@ them.
   a bar, the percentage and the MB, from `files/store.progress` (`tools/fwprep/progress.go`).
   It also says when the store cannot reach its source. It stays away while the start screen shows.
 - `StartScreen`: what app mode shows until the app has its first picture: the app's icon and
-  name, a line (Starting, Fetching required libraries, or that the source cannot be reached),
+  name, a line (Starting, what is being downloaded, or that the source cannot be reached),
   a bar, and IpaEngine's logo at the bottom. The bar shows the prefetch's percentage, and
   moves from side to side when the end is not known. With no app chosen,
   IpaEngine's logo and name take the app's place. `BootAnimation` draws it.

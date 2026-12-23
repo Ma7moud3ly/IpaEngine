@@ -192,6 +192,9 @@ public final class MainActivity extends Activity {
 
     private Kernel.EndListener end;  // Kernel.onEnd while this activity is the one
     private BootHelp bootHelp;
+    /** The start screen has shown this long (ms) before the boot's diagnostics are offered. */
+    private static final long BOOT_HELP_MS = 180_000;
+    private long startShownAt;  // elapsedRealtime, 0: it does not show
     private boolean watch;
     private boolean mac;
     private android.widget.FrameLayout macRoot;
@@ -1323,7 +1326,7 @@ public final class MainActivity extends Activity {
         public void run() {
             panel.sampleFrames();
             syncDisplayRefreshRate();
-            if (bootHelp != null && resumed && !isInPictureInPictureMode()) bootHelp.update();
+            if (bootHelp != null && resumed && !isInPictureInPictureMode()) bootHelp();
             float v = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / (float) maxVolume;
             boolean landing = android.os.SystemClock.uptimeMillis() - guestAt < 1500;
             // Not before the answer to whose volume is newer: until then the phone's step is
@@ -1509,5 +1512,17 @@ public final class MainActivity extends Activity {
         if (camera != null) { camera.close(); camera = null; }
         if (mac && isFinishing()) MacExternalDisplay.setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY);
         super.onDestroy();
+    }
+
+    /**
+     * iDroid's offer of the boot's diagnostics, for a start screen that stays: an app that shows
+     * its picture needs none, and iOS may have started long before the app was opened.
+     */
+    private void bootHelp() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!BootAnimation.showing()) startShownAt = 0;
+        else if (startShownAt == 0) startShownAt = now;
+        if (startShownAt != 0 && now - startShownAt > BOOT_HELP_MS) bootHelp.update();
+        else bootHelp.hide();
     }
 }

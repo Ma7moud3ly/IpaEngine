@@ -207,10 +207,20 @@ static void appEnded(void) {
   g_relaunching = onMain(kRelaunchMs, relaunch, (void *)g_app);
 }
 
-// The app that ran is gone: launches the one g_ident names now.
+// kConfig's "-": no app (IpaApps.NONE).
+static int isNone(const char *ident) { return ident[0] == '-' && !ident[1]; }
+
+static void dropScene(void);
+
+// The app that ran is gone: launches the one g_ident names now, if any.
 static void openNext(void) {
   g_waiting = 0;
   g_fails = 0;
+  if (isNone(g_ident)) {
+    dropScene();
+    bootDone();
+    return;
+  }
   showApp();
 }
 
@@ -220,11 +230,11 @@ static void closeTimeout(void *arg) {
   openNext();
 }
 
-// Ends the app that runs, then launches the app kConfig names. arg: unused.
+// Ends the app that runs, then launches the app kConfig names, if any. arg: unused.
 static void openOther(void *arg) {
   (void)arg;
   char next[sizeof g_ident];
-  if (!bundleID(next, sizeof next) || (next[0] == '-' && !next[1])) return;
+  if (!bundleID(next, sizeof next) || (isNone(next) && isNone(g_ident))) return;
   if (M1(BOOL, str(next), "isEqualToString:", id, str(g_ident)) && !g_waiting) {
     // It runs already: only the start screen is to go away.
     if (g_ready) {
@@ -256,7 +266,7 @@ static void openOther(void *arg) {
   g_closing = M0(id, old, "retain");
   g_waiting = 1;
   ((void (*)(id, SEL, long, BOOL, id))msgSend)(old, selector("killForReason:andReport:withDescription:"),
-                                               kKillReasonUser, 0, str("another app is opened"));
+                                               kKillReasonUser, 0, str("closed in IpaEngine"));
   if (!onMain(kCloseMs, closeTimeout, g_closing)) openNext();
 }
 
@@ -600,8 +610,8 @@ static BOOL didFinishLaunching(id self, SEL cmd, id app, id options) {
   watchBacks();
   void *opens;
   if (pthread_create(&opens, 0, watchOpens, 0) != 0) blog("no thread for opens");
-  // "-": no app chosen yet (IpaApps.NONE); iOS runs to install one.
-  if (g_ident[0] == '-' && !g_ident[1]) {
+  // No app chosen yet: iOS runs to install one.
+  if (isNone(g_ident)) {
     bootDone();
     return 1;
   }

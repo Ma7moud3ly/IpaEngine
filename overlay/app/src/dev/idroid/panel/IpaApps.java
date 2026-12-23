@@ -31,7 +31,7 @@ import java.util.Map;
  * The IPAs installed in iOS, as the home screen shows them: opening one, uninstalling it and
  * pinning it to Android's launcher. App mode (root/private/var/idroid/app-mode) names the app
  * iOS opens. While iOS runs, a byte in the FIFO app-open there has ipa-board end the app that
- * runs and open the named one.
+ * runs and open the named one, if any.
  */
 final class IpaApps {
     /** App mode's word for "no app": iOS starts only to install (ipa-board opens nothing). */
@@ -46,11 +46,14 @@ final class IpaApps {
     /** An installed app. */
     static final class App {
         final String id, name;
+        /** Its program's file name (CFBundleExecutable), or null. */
+        final String program;
         final File bundle;
 
-        App(String id, String name, File bundle) {
+        App(String id, String name, String program, File bundle) {
             this.id = id;
             this.name = name;
+            this.program = program;
             this.bundle = bundle;
         }
     }
@@ -80,7 +83,7 @@ final class IpaApps {
                 String name = info.get("CFBundleDisplayName");
                 if (name == null || name.isEmpty()) name = info.get("CFBundleName");
                 if (name == null || name.isEmpty()) name = bundle.getName().replaceFirst("\\.app$", "");
-                apps.add(new App(id, name, bundle));
+                apps.add(new App(id, name, info.get("CFBundleExecutable"), bundle));
             }
         }
         Collections.sort(apps, (a, b) -> a.name.compareToIgnoreCase(b.name));
@@ -264,6 +267,20 @@ final class IpaApps {
         }
         greyPin(c, app.id, icon);
         return ok;
+    }
+
+    /**
+     * Closes the app that runs; iOS goes on without one. An iOS that takes no switch is
+     * stopped. Not on the main thread.
+     */
+    static void close(Context c) {
+        try {
+            setCurrent(c, NONE);
+        } catch (IOException e) {
+            android.util.Log.w("IpaApps", "cannot write app mode", e);
+            return;
+        }
+        if (!Installer.signal(openFifo(c), (byte) 'O') && Kernel.panelAnswers(c)) Kernel.restart(c);
     }
 
     private static String shortcutId(String id) {

@@ -43,7 +43,7 @@ The runtime keeps running in the background already ("iOS is running"). The per-
 launcher then only brings the app forward: under 1 s on a second open. Android may kill it
 under memory pressure; then it is a cold start.
 
-### 3. Start only the closure
+### 3. Start only the closure (done: `ipaBoardJobs` in `overlay/tools/fwprep/board.go`)
 
 `fwprep job` (the single source of truth for `launchd.plist`) gets a container profile: the
 jobs in the app's closure keep their RunAtLoad and KeepAlive, every other boot job becomes
