@@ -9,10 +9,13 @@
 Import an `.ipa`, tap it, and it opens like any Android app.<br>
 **No full iOS. No emulator. No app farm. No TestFlight.** Just the parts of iOS your app uses, running natively on your own phone.
 
+### [Download the APK](https://github.com/Ma7moud3ly/IpaEngine/releases/latest)
+
+[How to install](#install)
+
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Android%20arm64-3DDC84?logo=android&logoColor=white)
 [![Based on iDroid](https://img.shields.io/badge/based%20on-iDroid%20v0.11.0-34C470)](https://github.com/tiann/iDroid)
-![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
 <img src="docs/images/screen-install.png" width="23%" alt="Downloading iOS from Apple's server: 33%, about 5 minutes left">&nbsp;
 <img src="docs/images/screen-empty.png" width="23%" alt="The home screen after installing iOS: the engine is off, 1.2 GB of storage, no apps yet">&nbsp;
@@ -25,12 +28,12 @@ Import an `.ipa`, tap it, and it opens like any Android app.<br>
 
 ## Contents
 
+- [Install](#install)
 - [The problem](#the-problem)
 - [What's different from iDroid](#whats-different-from-idroid)
 - [How IpaEngine works](#how-ipaengine-works)
 - [Features](#features)
 - [Requirements](#requirements)
-- [Status](#status)
 - [Structure](#structure)
 - [Building](#building)
 - [Documentation](#documentation)
@@ -38,19 +41,28 @@ Import an `.ipa`, tap it, and it opens like any Android app.<br>
 
 ---
 
+## Install
+
+1. Download the APK from [Releases](https://github.com/Ma7moud3ly/IpaEngine/releases/latest) on your Android phone and open it.
+2. Open IpaEngine and tap **Download iOS**. It gets 1.5 GB from Apple's server, so use Wi-Fi. You do this once.
+3. Tap **Import IPA**, pick your `.ipa`, and tap the app to open it.
+
+No computer is needed. Check the [requirements](#requirements) first.
+
 ## The problem
 
-[iDroid](https://github.com/tiann/iDroid) runs unmodified iOS natively inside an ordinary Android app. But it runs
-*all* of iOS: the Home Screen, widgets, wallpapers, Siri and hundreds of background services. If all you want is one
-iOS app, you still pay for the whole phone:
+You build iOS apps, native, with Flutter, Kotlin Multiplatform or React Native, but you have no Mac or iPhone to test
+them on. IpaEngine runs your decrypted `.ipa` on an Android phone, even an old one with little storage:
+**no full iOS, no emulator, no app farm, no TestFlight.**
 
-```
-iDroid:     download ~11 GB ─▶ unpack, 50 GB free ─▶ boot iOS ─▶ SpringBoard builds the Home Screen ─▶ tap the app ─▶ it opens
-IpaEngine:  download 1.5 GB ─▶ boot what the app needs, fetching other parts on first use ─▶ the app opens
-```
+[iDroid](https://github.com/tiann/iDroid) runs all of iOS on Android: great for a whole iPhone, too much for one app.
+IpaEngine runs only your app and the parts of iOS it needs:
 
-Most of those gigabytes are never read. On our test phone, booting iOS and running an app touched about 2 GB of a
-23 GB system. And most of the wait before an app starts is SpringBoard building a Home Screen nobody sees.
+- **Smaller download:** 1.5 GB, not 11 GB
+- **Less space:** 3 GB free, not 50 GB. iOS itself takes 1.2 GB
+- **Older kernels:** Linux 4.14, not 4.19
+- **Faster start:** 20 seconds, not 55, on the same phone
+- **Faster installs:** 2 to 4 seconds per app, not a minute
 
 ## What's different from iDroid
 
@@ -140,28 +152,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 | **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 618 is tested. |
 | **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. |
 | **Firmware** | iOS 27.2.1 for iPhone 14 (Apple's software, under Apple's license) |
-
-## Status
-
-> **Work in progress.** There is no release APK yet. The app downloads iOS from Apple's server: about 1.5 GB, which
-> took 9 minutes over Wi-Fi on a Galaxy S23 Ultra. No computer is needed.
-
-- [x] Lazy store: iOS fetched on first use
-- [x] Background prefetch from a recorded profile
-- [x] `ipa-board` in SpringBoard's place
-- [x] Android app list, installer with progress and Cancel, uninstall, home-screen shortcuts
-- [x] Fast installation: only the imported app is registered
-- [x] iOS downloaded from Apple's server by the app: no computer needed
-- [x] iOS's permission questions as Android dialogs
-- [ ] Camera: it starts, but no picture has been checked yet
-- [ ] First release APK
-
-Tested on:
-
-| Phone | Chip | Notes |
-| --- | --- | --- |
-| Poco X3 NFC (Android 12, Linux 4.14) | Snapdragon 732G, Adreno 618 | main test phone: ipa-board, lazy store, installer |
-| Galaxy S23 Ultra (Android 17) | Snapdragon 8 Gen 2 | iOS from Apple's server, ipa-board, installer |
+| **Tested on** | Poco X3 NFC (Snapdragon 732G, Android 12, Linux 4.14) and Galaxy S23 Ultra (Snapdragon 8 Gen 2, Android 17) |
 
 ## Structure
 
