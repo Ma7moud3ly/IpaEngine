@@ -29,6 +29,8 @@ func namesRoot(t *testing.T) (string, *bytes.Buffer) {
 	t.Helper()
 	d := t.TempDir()
 	root := filepath.Join(d, "root")
+	// deep/er is made read-only: only root could delete what is in it.
+	t.Cleanup(func() { os.Chmod(filepath.Join(root, "usr/lib/deep/er"), 0o755) })
 	if err := os.MkdirAll(filepath.Join(root, "usr/lib"), 0o755); err != nil {
 		t.Fatal(err)
 	}
