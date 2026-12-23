@@ -26,6 +26,26 @@ ipa-board posts `com.apple.springboard.finishedstartup`, which takes the Android
 screen away, when the app's scene has content (`FBScene contentState`), 30 s after the app's
 launch if it has none by then, or when it stops trying. It posts it once for each app opened.
 
+## Questions
+
+iOS asks whether an app may use the camera, the microphone, the photos or the location with an
+alert that SpringBoard shows. ipa-board receives it and the Android app shows it:
+
+1. ipa-board takes the Mach service `com.apple.SBUserNotification` and writes the alert's texts
+   to `/private/var/idroid/ask-N` (N from 0 to 7).
+2. `AskDialog.java` shows them as an Android dialog while IpaEngine is on the screen, writes the
+   button to `answer-N` (0 default, 1 alternate, 2 other, 3 none) and the byte `A` to `app-open`.
+3. ipa-board sends the button to the daemon that asked, and deletes both files.
+
+The dialog also goes away when iOS takes the alert back or its time is over. Only the texts and up
+to three buttons are shown: no pictures, maps or text fields.
+
+## Camera
+
+ipa-board puts the app into the main display's layout (`FBMainDisplayLayoutPublisher addElement:`).
+cameracaptured gives the camera only to an app that is in it, and stops the session of any other as
+one in the background.
+
 ## Back
 
 In app mode, a back from either edge or the back button goes to the iOS app first:

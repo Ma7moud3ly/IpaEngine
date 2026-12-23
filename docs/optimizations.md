@@ -8,13 +8,13 @@ Android 12) with iOS 27.2.1, December 2026.
 
 | | iDroid | IpaEngine |
 |---|---|---|
-| Free storage | 50 GB | about 2.5 GB |
+| Storage | 50 GB free | about 1.7 GB |
 | Installing an app, iOS running | about a minute | 2 to 4 s |
 | iOS stopped, until the app starts | 54.7 s | 20.5 s |
 | Wonderous, a Flutter app, scrolling | 8 frames a second | 25 to 32 |
 | Kernel, without pointer authentication | Linux 4.19 | Linux 4.14 |
 
-## 1. Storage: from 50 GB to 2.5 GB
+## 1. Storage: from 50 GB to 1.7 GB
 
 iOS's files are 22.8 GB. Booting to the Home Screen and running one app read 2.3 GB of them
 (`tools/measure/pages.md`, Galaxy S23 Ultra). The phone keeps that part only:
@@ -76,6 +76,20 @@ On the Poco, `slim thin` turned 100,719 entries into names in 29 seconds. iOS an
 three apps takes about 2.5 GB, inodes included. TestIosBuid drew after 58 seconds at the first start,
 which made most of the entries, and after 47 at a later one; before, it took 50. Each is one run.
 
+### A new install from Apple's files
+
+All the app's data on a Galaxy S23 Ultra (23 December 2026), as Android shows it:
+
+| When | Size |
+|---|---|
+| iOS is installed, not started yet | 1.17 GB |
+| After the first start, with one small app | 1.35 GB |
+| With three small apps (SwiftUI, UIKit and Flutter) | 1.48 GB |
+| The same after using them, with the inodes of 61,443 files and folders | 1.7 GB |
+
+`recipes/app.profile` lists what the install downloads: what iOS used from the install to three apps,
+1.03 GB of files.
+
 ## 2. Streamed firmware: the lazy store
 
 iOS starts almost empty (14.2 MB of data) and gets each part the first time it is used.
@@ -101,8 +115,8 @@ about 4.
 **Recording.** Profiles are recorded by page: only what iOS used, not what was fetched. That took
 the profile from 2.17 GB to 1.11 GB.
 
-**Not done yet:** the parts come from a computer over USB (`slim serve`). Fetching them from
-Apple's servers is the next step.
+**Source.** The parts come from Apple's server. A developer can serve them from a computer over
+USB instead (`slim serve`).
 
 Details: [lazy-store.md](lazy-store.md).
 
@@ -152,6 +166,7 @@ These were measured on 19 December 2026. Later starts on the same phone took lon
 - **Switching apps.** `ipa-board` ends one app and opens the next while iOS keeps running: usually
   2 to 3 s, instead of about 50 s when iOS restarted.
 - **Closed apps come back.** An app that ends by itself is opened again, up to 5 short runs in a row.
+  After that, a tap on it opens it.
 
 Details: [ipa-board.md](ipa-board.md), [fast-launch.md](fast-launch.md).
 
@@ -166,8 +181,10 @@ IpaEngine runs one iOS version, 27.2.1 for iPhone 14. Older Android phones are w
   (`PhoneDisplay.java`, `identity.cpp`).
 - **Less storage**, from sections 1 and 2.
 
-The Adreno 618 works through a GPU patch that has been in iDroid since v0.11.0. Memory is still
-6 GB, as iDroid; app mode's memory use has not been measured.
+The Adreno 618 works through a GPU patch that has been in iDroid since v0.11.0.
+
+**Memory:** 4 GB of RAM or more. The engine used 1.9 GB on a Galaxy S23 Ultra with Wonderous open, a big
+Flutter app. Phones with 4 GB are not tested yet.
 
 ## 6. Faster graphics in Flutter apps
 

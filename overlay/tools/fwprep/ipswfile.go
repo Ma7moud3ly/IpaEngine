@@ -36,6 +36,7 @@ type rangeFile struct {
 	have    []*keptRange // by start, apart from each other
 	flights []*flight
 	long    int64 // bytes in ranges longer than keepRange
+	held    map[int64]int // uses to come of a range, by its start: it is not dropped before them
 	clock   atomic.Int64
 
 	fetched atomic.Int64 // downloaded in this run
@@ -302,22 +303,48 @@ func (r *rangeFile) drop(k *keptRange) {
 	}
 }
 
-// trim drops the longest unused ranges until the long ones fit the limit.
+// hold sets the limit, and the uses to come of ranges by their start (nil for none).
+func (r *rangeFile) hold(uses map[int64]int, limit int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.held, r.limit = uses, limit
+	r.trim()
+}
+
+// used takes one use of each of the ranges off.
+func (r *rangeFile) used(ranges []span) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range ranges {
+		if r.held[s.Start]--; r.held[s.Start] <= 0 {
+			delete(r.held, s.Start)
+		}
+	}
+}
+
+// trim drops the longest unused ranges until the long ones fit the limit. Those that
+// are held stay and do not count: else what was just downloaded would go at once.
 func (r *rangeFile) trim() {
 	if r.limit <= 0 || r.long <= r.limit {
 		return
 	}
 	var long []*keptRange
+	var size int64
 	for _, k := range r.have {
-		if k.End-k.Start > keepRange {
+		if k.End-k.Start > keepRange && r.held[k.Start] == 0 {
 			long = append(long, k)
+			size += k.End - k.Start
 		}
+	}
+	if size <= r.limit {
+		return
 	}
 	slices.SortFunc(long, func(a, b *keptRange) int { return cmp.Compare(a.used.Load(), b.used.Load()) })
 	for _, k := range long {
-		if r.long <= r.limit*7/8 {
+		if size <= r.limit*7/8 {
 			break
 		}
+		size -= k.End - k.Start
 		r.drop(k)
 	}
 }

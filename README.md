@@ -4,7 +4,7 @@
 
 # IpaEngine
 
-**Run iOS apps on Android. One tap, one app, about 2.5 GB.**
+**Run iOS apps on Android. One tap, one app, about 1.7 GB.**
 
 Import an `.ipa`, tap it, and it opens like any Android app.<br>
 **No full iOS. No emulator. No app farm. No TestFlight.** Just the parts of iOS your app uses, running natively on your own phone.
@@ -53,7 +53,7 @@ IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what r
 
 | | iDroid | IpaEngine |
 | --- | --- | --- |
-| **Free storage** | 50 GB | about 2.5 GB |
+| **Storage** | 50 GB free | about 1.7 GB |
 | **iOS on the phone** | the whole system, unpacked before the first boot | only the parts iOS has used, fetched the first time it touches them |
 | **What starts** | all of iOS | your app and the services it needs |
 | **Time until the app starts** (iOS stopped) | 54.7 s, after SpringBoard | 20.5 s, with ipa-board |
@@ -63,8 +63,8 @@ IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what r
 | **Opening an app** | from the Home Screen inside iOS | from an Android app list, or its own Android home-screen shortcut |
 | **Kernel** | Linux 4.19+ (without pointer authentication) | Linux 4.14+ (without pointer authentication) |
 
-Storage and times are measured on a Poco X3 NFC (Snapdragon 732G, Adreno 618, Linux 4.14): 2.5 GB of storage with
-three small apps installed. Install times are for apps of 0.2 to 60 MB, with iDroid's
+Storage is measured on a Galaxy S23 Ultra after a new install, with three small apps. Times are measured on a
+Poco X3 NFC (Snapdragon 732G, Adreno 618, Linux 4.14). Install times are for apps of 0.2 to 60 MB, with iDroid's
 installer and with ours in the same iOS; just after iOS starts, ours takes longer (16 to 40 s).
 
 How each of these is done, with its numbers: [Optimizations](docs/optimizations.md).
@@ -108,6 +108,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - **Your iOS apps in an Android list.** Tap one to open it. Its menu pins it to the Android home screen or uninstalls
   it, data included.
 - **Home-screen shortcuts** open straight into the app.
+- **Permission questions.** When an app asks for the camera or your photos, iOS's question shows as an Android dialog.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
 - **Stop iOS** from the notification when you are done, to save battery and memory.
 - **Settings:** light or dark theme, English or Arabic, sharp or fast graphics, battery optimization, stop iOS, and share logs.
@@ -118,7 +119,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 | --- | --- |
 | **Processor** | arm64 with LSE atomics |
 | **Kernel** | Linux 4.14+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (as iDroid). |
-| **Memory** | 6 GB RAM, as iDroid |
+| **Memory** | 4 GB RAM or more. Tested with 6 GB and 12 GB; 4 GB is not tested yet. |
 | **Free storage** | about 2.5 GB, plus your apps |
 | **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 618 is tested. |
 | **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. |
@@ -126,16 +127,17 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 
 ## Status
 
-> **Work in progress.** There is no release APK yet. Today iOS is prepared on a computer and served to the phone
-> over USB ([docs/slim-ios.md](docs/slim-ios.md)). Fetching it straight from Apple's servers is the next step, and
-> makes the computer optional.
+> **Work in progress.** There is no release APK yet. The app downloads iOS from Apple's server: about 1.5 GB, which
+> took 9 minutes over Wi-Fi on a Galaxy S23 Ultra. No computer is needed.
 
-- [x] Lazy store: iOS fetched on first use, from a computer
+- [x] Lazy store: iOS fetched on first use
 - [x] Background prefetch from a recorded profile
 - [x] `ipa-board` in SpringBoard's place
 - [x] Android app list, installer with progress and Cancel, uninstall, home-screen shortcuts
 - [x] Fast installation: only the imported app is registered
-- [ ] Lazy store from Apple's servers: no computer needed
+- [x] iOS downloaded from Apple's server by the app: no computer needed
+- [x] iOS's permission questions as Android dialogs
+- [ ] Camera: it starts, but no picture has been checked yet
 - [ ] First release APK
 
 Tested on:
@@ -143,7 +145,7 @@ Tested on:
 | Phone | Chip | Notes |
 | --- | --- | --- |
 | Poco X3 NFC (Android 12, Linux 4.14) | Snapdragon 732G, Adreno 618 | main test phone: ipa-board, lazy store, installer |
-| Galaxy S23 Ultra (Android 17) | Snapdragon 8 Gen 2 | lazy store, full Home Screen |
+| Galaxy S23 Ultra (Android 17) | Snapdragon 8 Gen 2 | iOS from Apple's server, ipa-board, installer |
 
 ## Structure
 
@@ -176,8 +178,8 @@ sh tools/overlay/build.sh
 ```
 
 `prebuilt.sh` takes the Mac-built and GPU parts from the APK of the pinned iDroid release, which you download from
-iDroid's GitHub releases page. `build.sh` builds `out/ipa-engine.apk`. Then get iOS onto the phone: for
-now from your computer, as in [docs/slim-ios.md](docs/slim-ios.md).
+iDroid's GitHub releases page. `build.sh` builds `out/ipa-engine.apk`. Install it, open
+it and tap **Download iOS**.
 
 ## Documentation
 
@@ -186,7 +188,7 @@ now from your computer, as in [docs/slim-ios.md](docs/slim-ios.md).
 | [docs/structure.md](docs/structure.md) | every folder and file, and where to change what |
 | [docs/optimizations.md](docs/optimizations.md) | what is smaller and faster than iDroid, how, and by how much |
 | [docs/building.md](docs/building.md) | building the APK, app mode, `fwprep ranges` |
-| [docs/slim-ios.md](docs/slim-ios.md) | optional: making a slim iOS on your computer and putting it on the phone |
+| [docs/slim-ios.md](docs/slim-ios.md) | for developers: making a slim iOS on your computer and putting it on the phone |
 | [docs/overlay.md](docs/overlay.md) | how the overlay sits on iDroid, every override, moving to a new iDroid release |
 | [docs/lazy-store.md](docs/lazy-store.md) | fetching iOS on first use: faults, reads, the store, profiles |
 | [docs/ipa-board.md](docs/ipa-board.md) | the system app in SpringBoard's place |

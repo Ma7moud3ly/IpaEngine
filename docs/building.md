@@ -33,8 +33,8 @@ The APK has no iOS in it. There are two ways to get it:
 
 | | Way | State |
 |---|---|---|
-| 1 | **From the network.** The app fetches the parts iOS uses from Apple's servers. No computer and no iDroid. | The main way, not ready yet ([lazy-store.md](lazy-store.md), step 5) |
-| 2 | **From your computer.** You make a slim iOS and serve the rest over USB. | Works today ([slim-ios.md](slim-ios.md)). Optional once the first way is ready. |
+| 1 | **From the network.** The app fetches the parts iOS uses from Apple's servers. No computer and no iDroid. | The way for everyone: **Download iOS** in the app ([lazy-store.md](lazy-store.md), step 5) |
+| 2 | **From your computer.** You make a slim iOS and serve the rest over USB. | For developers. Only a build that is not a release shows it on the first-run screen ([slim-ios.md](slim-ios.md)) |
 
 ### App mode (`overlay/guest/board`)
 

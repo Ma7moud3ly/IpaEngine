@@ -167,8 +167,8 @@ final class IpaApps {
     }
 
     /**
-     * Opens `app` in iOS: makes it app mode's and, if iOS runs another, has iOS switch to it.
-     * An iOS that takes no switch (ipa-board not up yet) is restarted. With `finish`, `a` ends
+     * Opens `app` in iOS: makes it app mode's and, if iOS runs another or the app has ended, has
+     * iOS open it. An iOS with another app that takes no switch (ipa-board not up yet) is restarted. With `finish`, `a` ends
      * once the app's screen is started.
      */
     static void open(Activity a, App app, boolean finish) {
@@ -182,9 +182,9 @@ final class IpaApps {
             return;
         }
         new Thread(() -> {
-            boolean running = other && Kernel.panelAnswers(c);
+            boolean running = (other || ended(app)) && Kernel.panelAnswers(c);
             boolean switched = running && switchApp(c);
-            boolean restart = running && !switched;
+            boolean restart = running && other && !switched;
             if (restart) Kernel.restart(c);  // stops iOS; the panel's next start boots it
             a.runOnUiThread(() -> {
                 if (restart) MainActivity.finishVisible();
@@ -211,9 +211,20 @@ final class IpaApps {
                 return false;
             }
             if (running && switchApp(c)) MainActivity.showStartScreen();
+        } else {
+            new Thread(() -> {
+                App app = find(c, id);
+                if (app != null && ended(app) && Kernel.panelAnswers(c) && switchApp(c))
+                    a.runOnUiThread(MainActivity::showStartScreen);
+            }, "reopen-ipa").start();
         }
         showPanel(a);
         return true;
+    }
+
+    /** Whether no program of `app` runs. */
+    private static boolean ended(App app) {
+        return app.program != null && !EngineUsage.runs(app.program);
     }
 
     /** Starts the panel; one already open comes to the front rather than a second one. */

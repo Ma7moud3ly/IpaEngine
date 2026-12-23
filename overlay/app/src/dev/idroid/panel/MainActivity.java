@@ -209,6 +209,8 @@ public final class MainActivity extends Activity {
 
     /** The lazy store's progress dialog (FetchProgress); null before onCreate got that far. */
     private FetchProgress fetchProgress;
+    /** iOS's questions, over iOS; null before onCreate got that far. */
+    private AskDialog asks;
     /** App mode's start screen; null in the other modes. */
     private StartScreen startScreen;
 
@@ -341,6 +343,7 @@ public final class MainActivity extends Activity {
             return;
         }
         fetchProgress = FetchProgress.attach(this);  // the lazy store's progress, over iOS
+        asks = new AskDialog(this);
         displayManager = getSystemService(DisplayManager.class);
         powerManager = getSystemService(android.os.PowerManager.class);
         BatteryLink.start(this);  // the phone's battery, for the iOS running here
@@ -1066,6 +1069,7 @@ public final class MainActivity extends Activity {
             return;
         }
         resumed = true;
+        if (asks != null) asks.start();
         refreshPowerState();
         bluetooth.focus(hasWindowFocus() && !isInPictureInPictureMode());
         syncMacDisplay();
@@ -1096,6 +1100,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        if (asks != null) asks.stop();
         bluetooth.focus(false);
         returnKey.cancel();
         inputFocus(false);

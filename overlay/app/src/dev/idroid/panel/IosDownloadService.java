@@ -37,7 +37,7 @@ import java.util.Arrays;
  */
 public final class IosDownloadService extends Service {
     /** What the first start downloads, about (docs/lazy-store.md). */
-    static final long SIZE = 2_000_000_000L;
+    static final long SIZE = 1_500_000_000L;
     /** What the root needs on the phone, about. */
     static final long SPACE = 3_000_000_000L;
 

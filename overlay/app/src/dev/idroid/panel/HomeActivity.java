@@ -477,6 +477,7 @@ public final class HomeActivity extends Activity {
         TextView title = ui.label(page, getText(R.string.home_empty_title), 20, ui.textPrimary);
         title.setTypeface(medium());
         title.setPadding(0, ui.dp(18), 0, ui.dp(4));
+        title.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView text = ui.label(page, getText(R.string.home_empty), 15, ui.textSecondary);
         text.setGravity(Gravity.CENTER_HORIZONTAL);
         body.addView(page);

@@ -26,3 +26,16 @@ func TestIPABoardJobs(t *testing.T) {
 		}
 	}
 }
+
+// ipa-board receives iOS's questions, and none of SpringBoard's other services.
+func TestIPABoardServices(t *testing.T) {
+	doc := map[string]any{"LaunchDaemons": map[string]any{"a": map[string]any{
+		"Label": "com.apple.SpringBoard",
+		"MachServices": map[string]any{"com.apple.SBUserNotification": true, "com.apple.springboard.other": true},
+	}}}
+	pruneAppMode(doc, true)
+	services := doc["LaunchDaemons"].(map[string]any)["a"].(map[string]any)["MachServices"].(map[string]any)
+	if len(services) != 1 || services["com.apple.SBUserNotification"] != true {
+		t.Errorf("services %v", services)
+	}
+}

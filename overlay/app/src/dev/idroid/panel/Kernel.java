@@ -131,6 +131,7 @@ final class Kernel {
         String bootSerial = resolveBootSerial(defaultSerial(c), customSerial, extra);
         SafeModeNotice.forget(c);
         HomeReady.forget(c);  // the new system says again when its Home Screen is up
+        AskDialog.forget(c);
         quietLogs(home);
         OrientationLockSync.forget(c);
         new InstallJobs(home).discardPreviews();

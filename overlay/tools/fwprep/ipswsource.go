@@ -266,6 +266,7 @@ type ipswWork struct {
 	segs   []ipswSegment
 	bytes  int64
 	pieces []profilePiece
+	uses   []span // of the IPSW: what the pieces are read from, segs and those of batches before
 }
 
 // batches puts the ranges in the order of the IPSW, so that each segment is downloaded once and
@@ -306,10 +307,11 @@ func (s *ipswSource) batches(ranges []profilePiece) ([]*ipswWork, error) {
 		w := out[len(out)-1]
 		w.pieces = append(w.pieces, p.profilePiece)
 		for _, g := range p.segs {
+			at := s.source(g)
+			w.uses = append(w.uses, at)
 			if !seen[g] {
 				seen[g] = true
 				w.segs = append(w.segs, g)
-				at := s.source(g)
 				w.bytes += at.End - at.Start
 			}
 		}
@@ -336,9 +338,15 @@ func (s *store) prefetchIPSW(profile string, ranges []profilePiece) error {
 		return err
 	}
 	var total int64
+	uses := map[int64]int{}
 	for _, w := range work {
 		total += w.bytes
+		for _, u := range w.uses {
+			uses[u.Start]++
+		}
 	}
+	s.ipsw.file.hold(uses, s.keep)
+	defer s.ipsw.file.hold(nil, s.keep)
 	s.prog.total.Add(total) // at once: net-install takes the first total it sees
 	var next, failed, fetched atomic.Int64
 	var wg sync.WaitGroup
@@ -375,6 +383,7 @@ func (s *store) prefetchIPSW(profile string, ranges []profilePiece) error {
 						break
 					}
 				}
+				s.ipsw.file.used(w.uses)
 			}
 		}()
 	}

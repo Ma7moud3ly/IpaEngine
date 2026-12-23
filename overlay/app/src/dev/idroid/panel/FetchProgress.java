@@ -79,7 +79,7 @@ final class FetchProgress {
     private ProgressBar bar;
     private TextView line, error;
     private boolean hidden;
-    private long hiddenError;
+    private boolean failed;  // at the last look
 
     private FetchProgress(Activity a) {
         activity = a;
@@ -113,9 +113,10 @@ final class FetchProgress {
             dialog = null;
             return;
         }
-        long done = s.done, total = s.total, lastError = s.lastError;
+        long done = s.done, total = s.total;
         boolean failing = s.failing(), fetching = s.prefetching();
-        if (failing && lastError != hiddenError) hidden = false;
+        if (failing && !failed) hidden = false;  // a new loss of the connection
+        failed = failing;
         if (hidden || (!fetching && !failing)) {
             if (dialog != null) dialog.dismiss();
             dialog = null;
@@ -128,7 +129,6 @@ final class FetchProgress {
         line.setText(total > 0 ? activity.getString(R.string.fetch_progress, permille / 10, mb(done), mb(total))
                 : activity.getString(R.string.fetch_waiting));
         error.setVisibility(failing ? TextView.VISIBLE : TextView.GONE);
-        if (failing) hiddenError = lastError;
     }
 
     private void show() {

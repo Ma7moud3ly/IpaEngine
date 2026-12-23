@@ -75,6 +75,7 @@ func netInstallCmd(args []string) error {
 		return err
 	}
 	defer s.close()
+	s.ipsw.file.hold(nil, 0) // the preparation's segments stay for the prefetch, which sets the limit
 
 	made := filepath.Join(work, ".system-volume")
 	_, err = os.Lstat(made)

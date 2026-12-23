@@ -2,12 +2,16 @@
 // ipa-board: app mode's system app in place of SpringBoard (docs/ipa-board.md in IpaEngine).
 // It starts FrontBoard's system shell, creates a scene for the app /private/var/idroid/app-mode
 // names, shows it full screen and brings it to the foreground: FrontBoard launches the app.
-// When the app ends it is launched again, up to kMaxFails short runs in a row.
+// When the app ends it is launched again, up to kMaxFails short runs in a row; then the next
+// request to open it launches it.
 // A byte in the FIFO /private/var/idroid/app-open says that app-mode names another app: it ends
 // the app that runs and launches that one. The byte 'B' there is Android's back: ipa-board asks
 // ipa-back.dylib in the app for it and writes the answer into the FIFO app-back beside it.
 // It runs iOS's keyboard arbiter, which apps ask for the on-screen keyboard, and gives the app
 // the keys (startKeyboard, updateFocus).
+// It takes iOS's questions (CFUserNotification: may the app use the camera?) as SpringBoard does
+// and has the Android app ask them (startAsks): the file ask-N beside app-open is a question,
+// answer-N the button, and the byte 'A' in app-open says that there is an answer.
 // No Home Screen, Lock Screen, wallpaper or widgets. It logs to /private/var/tmp/ipa-board.log.
 // After an uninstall (the Android app writes /private/var/idroid/ls-rebuild) it rebuilds
 // Launch Services' database, which then drops the deleted app.
@@ -120,13 +124,14 @@ static int bundleID(char *out, size_t cap) {
 }
 
 static char g_ident[256];
-static id g_workspace, g_scene, g_binder;
+static id g_workspace, g_scene, g_binder, g_layoutElement;
 
 // The app's runs. All on the main queue.
 enum { kMaxFails = 5, kShortRunMs = 60000, kRelaunchMs = 1000 };
 // The boot ends at the app's first content, or this long after its launch.
 enum { kContentMs = 30000, kContentPollMs = 250, kContentReady = 2 };
 static int g_launches, g_fails, g_relaunching, g_ready;
+static int g_gaveUp;  // the app ended too often and is not launched again
 static long g_launchedAt, g_contentState;
 
 // Opening another app. All on the main queue. g_app counts the apps opened: what was put off
@@ -200,6 +205,7 @@ static void appEnded(void) {
   if (ran >= kShortRunMs) g_fails = 0;
   if (++g_fails > kMaxFails) {
     blog("app %s ended after %ld ms; not launched again", g_ident, ran);
+    g_gaveUp = 1;
     bootDone();
     return;
   }
@@ -215,7 +221,7 @@ static void dropScene(void);
 // The app that ran is gone: launches the one g_ident names now, if any.
 static void openNext(void) {
   g_waiting = 0;
-  g_fails = 0;
+  g_fails = g_gaveUp = 0;
   if (isNone(g_ident)) {
     dropScene();
     bootDone();
@@ -236,6 +242,14 @@ static void openOther(void *arg) {
   char next[sizeof g_ident];
   if (!bundleID(next, sizeof next) || (isNone(next) && isNone(g_ident))) return;
   if (M1(BOOL, str(next), "isEqualToString:", id, str(g_ident)) && !g_waiting) {
+    if (g_gaveUp) {
+      blog("open %s again", g_ident);
+      g_app++;
+      g_ready = 0;
+      g_contentState = 0;
+      openNext();
+      return;
+    }
     // It runs already: only the start screen is to go away.
     if (g_ready) {
       g_ready = 0;
@@ -302,6 +316,158 @@ static void goBack(void *arg) {
   if (!onMain(kBackMs, backTimeout, (void *)g_back)) answerBack('N');
 }
 
+// iOS's questions. A message to kAskService is a mach_msg_base_t and the alert as a property list;
+// its msgh_id is the flags. The answer goes to its reply port, a message whose msgh_id is the
+// button: 0 default, 1 alternate, 2 other, 3 none. All but askThread on the main queue.
+enum { kAsks = 8, kAskBytes = 256 << 10, kAskCancel = 1 << 3, kAskUpdate = 1 << 4, kNoButton = 3 };
+static const char kAskService[] = "com.apple.SBUserNotification";
+static const char kAskFile[] = "/private/var/idroid/ask-%d", kAnswerFile[] = "/private/var/idroid/answer-%d";
+typedef struct { unsigned bits, size, remote, local, voucher; int id; unsigned descriptors; } AskMessage;
+static struct { long number, token; unsigned reply; } g_asks[kAsks];  // number 0: free
+static long g_asked;
+static int (*machMsg)(void *, int, unsigned, unsigned, unsigned, unsigned, unsigned);
+
+static void sendAnswer(unsigned reply, int button) {
+  if (!reply) return;
+  AskMessage m = {18 /* MOVE_SEND_ONCE */, sizeof m, reply, 0, 0, button, 0};
+  int r = machMsg(&m, 0x11 /* MACH_SEND_MSG | MACH_SEND_TIMEOUT */, sizeof m, 0, 0, 1000, 0);
+  if (r) blog("an answer was not sent: %#x", r);
+}
+
+static void removeAsk(int i) {
+  char path[64];
+  format(path, sizeof path, kAskFile, i);
+  unlink(path);
+  format(path, sizeof path, kAnswerFile, i);
+  unlink(path);
+}
+
+static void endAsk(int i, int button) {
+  blog("question %ld: button %d", g_asks[i].number, button);
+  removeAsk(i);
+  sendAnswer(g_asks[i].reply, button);
+  g_asks[i].number = 0;
+}
+
+static void askTimeout(void *arg) {
+  for (int i = 0; i < kAsks; i++)
+    if (g_asks[i].number == (long)arg) endAsk(i, kNoButton);
+}
+
+// Writes the texts of the alert, in iOS's language, for the Android app.
+static BOOL writeAsk(int i, id alert) {
+  static const char *const kTexts[] = {"AlertHeader", "AlertMessage", "DefaultButtonTitle", "AlternateButtonTitle",
+                                       "OtherButtonTitle"};
+  id string = getClass("NSString"), bundle = 0;
+  id url = M1(id, alert, "objectForKey:", id, str("LocalizationURL"));
+  if (url && M1(BOOL, url, "isKindOfClass:", id, string)) {
+    id at = M1(BOOL, url, "hasPrefix:", id, str("/")) ? M1(id, getClass("NSURL"), "fileURLWithPath:", id, url)
+                                                      : M1(id, getClass("NSURL"), "URLWithString:", id, url);
+    if (at) bundle = M1(id, getClass("NSBundle"), "bundleWithURL:", id, at);
+  }
+  id texts = M0(id, getClass("NSMutableDictionary"), "dictionary");
+  for (unsigned k = 0; k < sizeof kTexts / sizeof *kTexts; k++) {
+    id text = M1(id, alert, "objectForKey:", id, str(kTexts[k]));
+    if (!text || !M1(BOOL, text, "isKindOfClass:", id, string)) continue;
+    if (bundle)
+      text = ((id(*)(id, SEL, id, id, id))msgSend)(bundle, selector("localizedStringForKey:value:table:"), text, text, 0);
+    M2(void, texts, "setObject:forKey:", id, text, id, str(kTexts[k]));
+  }
+  char path[64];
+  format(path, sizeof path, kAskFile, i);
+  return M2(BOOL, texts, "writeToFile:atomically:", id, str(path), BOOL, 1);
+}
+
+static long number(id alert, const char *key) {
+  id n = M1(id, alert, "objectForKey:", id, str(key));
+  return n && M1(BOOL, n, "isKindOfClass:", id, getClass("NSNumber")) ? M0(long, n, "longValue") : 0;
+}
+
+// arg: the alert, retained by askThread, with its flags and reply port.
+static void asked(void *arg) {
+  id alert = arg;
+  long flags = number(alert, "ipa.flags"), token = number(alert, "Token"), timeout = number(alert, "Timeout");
+  unsigned reply = (unsigned)number(alert, "ipa.reply");
+  int slot = -1, free = -1;
+  for (int i = kAsks; i-- > 0;) {
+    if (!g_asks[i].number) free = i;
+    else if (g_asks[i].token == token) slot = i;
+  }
+  if (flags & kAskCancel) {
+    if (slot >= 0) endAsk(slot, kNoButton);
+  } else if (flags & kAskUpdate) {
+    if (slot >= 0) writeAsk(slot, alert);
+  } else if (free < 0 || !writeAsk(free, alert)) {
+    blog("a question cannot be asked");
+    sendAnswer(reply, kNoButton);
+  } else {
+    g_asks[free].number = ++g_asked;
+    g_asks[free].token = token;
+    g_asks[free].reply = reply;
+    blog("question %ld in ask-%d", g_asked, free);
+    if (timeout > 0) onMain(timeout * 1000, askTimeout, (void *)g_asked);
+  }
+  M0(void, alert, "release");
+}
+
+static void readAnswers(void *arg) {
+  (void)arg;
+  for (int i = 0; i < kAsks; i++) {
+    char path[64], button = 0;
+    if (!g_asks[i].number) continue;
+    format(path, sizeof path, kAnswerFile, i);
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) continue;
+    ssize_t n = read(fd, &button, 1);
+    close(fd);
+    endAsk(i, n == 1 && button >= '0' && button <= '2' ? button - '0' : kNoButton);
+  }
+}
+
+static void *askThread(void *arg) {
+  static _Alignas(8) char buf[kAskBytes];
+  unsigned port = (unsigned)(long)arg;
+  for (int failed = 0; failed < 10;) {
+    int r = machMsg(buf, 2 /* MACH_RCV_MSG */, 0, sizeof buf, port, 0, 0);
+    if (r) {
+      blog("no question received: %#x", r);
+      failed++;
+      continue;
+    }
+    failed = 0;
+    AskMessage *m = (AskMessage *)buf;
+    size_t end = m->size;
+    while (end > sizeof *m && !buf[end - 1]) end--;  // the padding
+    if (m->bits >> 31 || end <= sizeof *m) continue;
+    void *pool = poolPush ? poolPush() : 0;
+    id data = M2(id, getClass("NSData"), "dataWithBytes:length:", const void *, buf + sizeof *m, size_t, end - sizeof *m);
+    id alert = ((id(*)(id, SEL, id, size_t, void *, void *))msgSend)(
+        getClass("NSPropertyListSerialization"), selector("propertyListWithData:options:format:error:"), data, 1, 0, 0);
+    id numbers = getClass("NSNumber");
+    if (alert && M1(BOOL, alert, "isKindOfClass:", id, getClass("NSMutableDictionary"))) {
+      M2(void, alert, "setObject:forKey:", id, M1(id, numbers, "numberWithLong:", long, m->id), id, str("ipa.flags"));
+      M2(void, alert, "setObject:forKey:", id, M1(id, numbers, "numberWithLong:", long, m->remote), id, str("ipa.reply"));
+      if (!onMain(0, asked, M0(id, alert, "retain"))) sendAnswer(m->remote, kNoButton);
+    } else {
+      blog("a question that cannot be read, %u bytes", m->size);
+      sendAnswer(m->remote, kNoButton);
+    }
+    if (pool) poolPop(pool);
+  }
+  return 0;
+}
+
+static void startAsks(void) {
+  for (int i = 0; i < kAsks; i++) removeAsk(i);  // the last run's
+  machMsg = (int (*)(void *, int, unsigned, unsigned, unsigned, unsigned, unsigned))dlsym(RTLD_DEFAULT, "mach_msg");
+  int (*checkIn)(unsigned, const char *, unsigned *) =
+      (int (*)(unsigned, const char *, unsigned *))dlsym(RTLD_DEFAULT, "bootstrap_check_in");
+  unsigned *bootstrap = dlsym(RTLD_DEFAULT, "bootstrap_port"), port = 0;
+  int r = machMsg && checkIn && bootstrap ? checkIn(*bootstrap, kAskService, &port) : -1;
+  void *thread;
+  if (r || pthread_create(&thread, 0, askThread, (void *)(long)port) != 0) blog("no questions: %#x", r);
+}
+
 static void watchBacks(void) {
   int token;
   mkfifo(kBack, 0666);
@@ -310,7 +476,7 @@ static void watchBacks(void) {
   notify_register_dispatch("ma7moud3ly.ipaengine.back.none", &token, _dispatch_main_q, ^(int t) { (void)t, answerBack('N'); });
 }
 
-// Reads kOpen: 'B' is a back, any other byte an open. On its own thread. The Android app sees by
+// Reads kOpen: 'B' is a back, 'A' an answer (readAnswers), any other byte an open. On its own thread. The Android app sees by
 // the FIFO having a reader that ipa-board takes opens.
 static void *watchOpens(void *arg) {
   (void)arg;
@@ -323,7 +489,7 @@ static void *watchOpens(void *arg) {
   char buf[16];
   ssize_t n;
   while ((n = read(fd, buf, sizeof buf)) > 0)
-    for (ssize_t i = 0; i < n; i++) onMain(0, buf[i] == 'B' ? goBack : openOther, 0);
+    for (ssize_t i = 0; i < n; i++) onMain(0, buf[i] == 'B' ? goBack : buf[i] == 'A' ? readAnswers : openOther, 0);
   blog("no more opens");
   close(fd);
   return 0;
@@ -496,6 +662,32 @@ static void dropScene(void) {
   updateFocus(0);
 }
 
+// Says in the main display's layout which app is on the screen. cameracaptured gives the camera
+// only to an app that is in it.
+static void publishLayout(CGRect frame) {
+  id publisher = M0(id, getClass("FBMainDisplayLayoutPublisher"), "sharedInstance");
+  id element = M1(id, M0(id, getClass("FBSDisplayLayoutElement"), "alloc"), "initWithIdentifier:", id, str(g_ident));
+  if (g_layoutElement) {
+    M0(void, g_layoutElement, "invalidate");
+    M0(void, g_layoutElement, "release");
+    g_layoutElement = 0;
+  }
+  if (!publisher || !element) {
+    blog("no display layout: publisher %p element %p", publisher, element);
+    return;
+  }
+  M1(void, element, "setBundleIdentifier:", id, str(g_ident));
+  M1(void, element, "setUIApplicationElement:", BOOL, 1);
+  M1(void, element, "setFillsDisplayBounds:", BOOL, 1);
+  M1(void, element, "setHasKeyboardFocus:", BOOL, 1);
+  M1(void, element, "setLevel:", long, 1);
+  M1(void, element, "setFrame:", CGRect, frame);
+  M1(void, element, "setReferenceFrame:", CGRect, frame);
+  g_layoutElement = M0(id, M1(id, publisher, "addElement:", id, element), "retain");
+  M0(void, element, "release");
+  M0(void, publisher, "flush");
+}
+
 // Creates the app's scene in workspace dev.ipa.board, adds it to a root binder (a root window
 // of the display's that shows the scenes added to it, as SpringBoard shows apps) and brings it
 // to the foreground with an execution context: FrontBoard launches the app.
@@ -547,6 +739,7 @@ static void showApp(void) {
     g_binder = M2(id, M0(id, getClass("UIRootWindowScenePresentationBinder"), "alloc"),
                   "initWithPriority:displayConfiguration:", long, 0, id, display);
   M1(void, g_binder, "addScene:", id, g_scene);
+  publishLayout(frame);
 
   M1(void, g_scene, "performUpdate:", id, (id)^(id s, id transition) {
     M1(void, s, "setForeground:", BOOL, 1);
@@ -608,6 +801,7 @@ static BOOL didFinishLaunching(id self, SEL cmd, id app, id options) {
     if (pthread_create(&thread, 0, rebuildApps, 0) != 0) blog("no thread for the rebuild");
   }
   watchBacks();
+  startAsks();
   void *opens;
   if (pthread_create(&opens, 0, watchOpens, 0) != 0) blog("no thread for opens");
   // No app chosen yet: iOS runs to install one.

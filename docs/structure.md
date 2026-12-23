@@ -49,6 +49,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `Kernel.java` (override) | Starts and stops iOS |
 | `GuestFiles.java` (override) | Puts our iOS programs into the root before each boot |
 | `AppBack.java` | Android's back inside the iOS app |
+| `AskDialog.java` | iOS's permission questions as Android dialogs |
 | `LazyStore.java`, `FetchProgress.java` | Start the lazy store; show its progress |
 | `IosDownloadService.java` | Installs iOS from Apple's server |
 | `StopRuntime.java`, `BackgroundService.java` (override) | The notification and its Stop button |
@@ -122,7 +123,7 @@ The recipes in `slim/recipes/`:
 | File | What it lists |
 |---|---|
 | `boot.json` | What must be on the phone before anything is fetched |
-| `app.profile` | What to prefetch for app mode, a new iOS's first start included (1.32 GB) |
+| `app.profile` | What to prefetch for app mode, a new iOS's first start included (1.03 GB) |
 | `unused.txt` | Files and folders to leave out: Siri and others that no app used (`slim pack -skip`) |
 | `boot.profile` | What to prefetch for the Home Screen (2.17 GB) |
 | `app2-install.json` | What making the Data volume reads; `boot_set.py` takes it |

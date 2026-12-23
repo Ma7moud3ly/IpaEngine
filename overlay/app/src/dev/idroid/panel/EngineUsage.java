@@ -122,6 +122,24 @@ final class EngineUsage {
         return 0;
     }
 
+    /** Whether a program of iOS named `program` runs. */
+    static boolean runs(String program) {
+        String comm = program.length() > COMM ? program.substring(0, COMM) : program;
+        int uid = Process.myUid();
+        String[] entries = new File("/proc").list();
+        if (entries != null) for (String e : entries) {
+            if (e.isEmpty() || e.charAt(0) < '0' || e.charAt(0) > '9') continue;
+            String dir = "/proc/" + e;
+            try {
+                if (Os.stat(dir).st_uid == uid && line(dir + "/comm").equals(comm)
+                        && Os.readlink(dir + "/exe").contains("/libikernel.so")) return true;
+            } catch (ErrnoException | IOException | RuntimeException x) {
+                // it has ended
+            }
+        }
+        return false;
+    }
+
     /** Clock ticks of the processor used: fields 14 and 15, after the name in brackets. */
     static long ticks(String dir) throws IOException {
         String l = line(dir + "/stat");

@@ -164,9 +164,9 @@ them.
   `IpaSetupActivity`; the limit does not stop the setup. The screen lists the IPAs installed in iOS, with their
   names and icons (`IpaApps.java`, `CgbiPng.java` for Xcode's crushed PNGs). The header has the
   project's GitHub page and the settings. A tap writes
-  the app's bundle ID to app mode and opens it. If iOS runs another app, a byte in the FIFO
-  `/private/var/idroid/app-open` has ipa-board switch to it; if nobody reads the FIFO, iOS
-  restarts.
+  the app's bundle ID to app mode and opens it. If iOS runs another app, or this one has
+  ended, a byte in the FIFO `/private/var/idroid/app-open` has ipa-board open it; if nobody
+  reads the FIFO while another app runs, iOS restarts.
   Import IPA picks IPA files and installs them on this screen (`InstallActivity`,
   `InstallDialog`). iOS starts in the background if it is not running. With no app yet, app
   mode holds `-`: ipa-board starts and opens nothing.
@@ -196,15 +196,18 @@ them.
   gear open it.
 - `IdleHelpers`: ends seven iOS helpers (the installer's, the icon service and four that run at
   start) once each has used no processor time for 20 seconds; launchd starts them again on
-  demand. It waits while an app installs or the lazy store fetches files. `BackgroundService`
-  runs it while iOS runs.
+  demand. While the lazy store fetches files it takes 60 seconds, and while an app installs
+  nothing ends. `BackgroundService` runs it while iOS runs.
 - `IpaSetupActivity`: the first-run screen. It checks the processor, kernel, memory,
   storage, whether iOS is installed, and Android's background limits, in place of iDroid's
   guide. Without iOS it offers the download from Apple, with its size, and shows its progress
-  (`IosDownloadService`), or the command that installs it from a computer.
+  (`IosDownloadService`). A build that is not a release also shows the command that installs it from a
+  computer. Memory only warns, below 3 GB reported (a phone sold with 4 GB reports more).
 - `FetchProgress`: a dialog over iOS while the lazy store fetches its prefetch profile:
   a bar, the percentage and the MB, from `files/store.progress` (`tools/fwprep/progress.go`).
   It also says when the store cannot reach its source. It stays away while the start screen shows.
+- `AskDialog`: iOS's questions, such as whether an app may use the camera, as Android dialogs
+  ([ipa-board](ipa-board.md#questions)).
 - `StartScreen`: what app mode shows until the app has its first picture: the app's icon and
   name, a line (Starting, what is being downloaded, or that the source cannot be reached),
   a bar, and IpaEngine's logo at the bottom. The bar shows the prefetch's percentage, and

@@ -93,7 +93,8 @@ The images in the IPSW are encrypted in segments of 1 MiB, compressed one by one
 
 - **Index.** `fwprep index` reads the images' file systems once, on a computer, and writes where each file's contents are: names, sizes, modes and offsets, no contents. A phone with the index makes the empty root by itself and fetches any piece directly. Without it every phone would download the file-system metadata first.
 - **Segments in order.** The prefetch takes the profile by segment, not by file: each segment is downloaded once, and every wanted piece in it is written at the same time.
-- **Segment cache.** Downloaded segments stay on the phone in `ios.ipsw`, a file with holes, still compressed, up to `-keep` MB (64); the ones not used for the longest time go first. The images' own tables (1.1 MB, about 90 requests) always stay, so a later start needs no network. A segment that was damaged is downloaded again.
+- **Segment cache.** Downloaded segments stay on the phone in `ios.ipsw`, a file with holes, still compressed, up to `-keep` MB (64); the ones not used for the longest time go first. An install keeps the segments its download still needs beyond that, so each is downloaded once. The images' own tables (1.1 MB, about 90 requests) always stay, so a later start needs no network. A segment that was damaged is downloaded again.
+- **No connection.** The store tries a request of iOS again every few seconds until the download works, for as long as ikernel waits (5 minutes). The app shows that the server cannot be reached meanwhile. An install does not wait: it stops with the error.
 - **Preparation.** A piece of the dyld cache comes as Apple made it: the store slides its 16 KB pages, then applies `rewriteTpidrro` and the processor rewrite. `fwprep job` makes the code patches, as with the PC source.
 - **Metered networks.** The setup screen asks once more before it downloads on one.
 
@@ -101,13 +102,13 @@ The images in the IPSW are encrypted in segments of 1 MiB, compressed one by one
 |---|---|
 | Everything, as iDroid does | 10.8 GB |
 | Making the index, once, on a computer | 0.24 GB (measured) |
-| Installing on a phone, with `app.profile` | about 2.0 GB: 1.87 GB for the profile (from the segments' real sizes), the rest for the preparation |
+| Installing on a phone, with `app.profile` | 1.47 GB (measured): 1.38 GB for the profile, the rest for the preparation |
 
-`app.profile` wants 1.32 GB. It lies in 2,655 segments of the dyld cache's image (1.02 GB) and 1,048 of the system's (0.86 GB). The processor rewrite reads the headers of the libraries it changes, which adds 98 segments (0.04 GB).
+`app.profile` wants 1.03 GB. It lies in 2,023 segments of the dyld cache's image (0.76 GB) and 834 of the system's (0.62 GB). The processor rewrite reads the headers of the libraries it changes, which adds 98 segments (0.04 GB).
 
 The store takes the IPSW with `-source ipsw` (Apple's server) or `-source "ipsw URL"` (the mirror). Beside the root it needs the index, as `ios.index.gz`.
 
-`fwprep plan -index INDEX -cache FILE PROFILE...` says how much a profile downloads.
+`fwprep plan -index INDEX -cache FILE PROFILE...` says how much a profile downloads. It writes to FILE and its list of ranges: do not give it the mirror's.
 
 The index of iOS 27.2.1 has 259,842 folders, 2,749 links and 262,414 file names, in 4.6 MB. 174,131 of its files, those whose contents came with the metadata, were read through it and are the same as in the archive from a phone. They are mostly small ones, stored in their attribute (type 9) or not compressed; type 4 was compared on 272 files, and type 14 only on made-up ones.
 
@@ -166,7 +167,7 @@ The store's log from a run of an app is a profile: the pieces it needed. One pro
 
 Record mode records what iOS used, not what was fetched. With an empty file `files/store.record`, ikernel covers every page of the root's files and the dyld cache, whether it is there or not. It logs the first use of each 16 KB page, by any process, to `files/store-use.log`; `files/store-use.table` keeps each page logged once. The log has the fetch log's columns, so `slim profile -o app.profile store-use.log` turns it into a profile. Prefetch can stay on while recording: pieces fetched ahead and never used stay out of the log.
 
-`recipes/app.profile` is recorded this way on the Poco, from boots in app mode and CountriesSwiftUI's first launch: 19,355 runs in 6,628 files, 1.11 GB (the dyld cache 673 MB), where `boot.profile` has 2.17 GB (the cache 1.45 GB). A fresh install with it on the Poco, the Data volume kept: root 2.51 GB (the cache 0.70 GB), the app's files 2.69 GB. It also has what a new iOS asked for beyond that on a Galaxy S23 Ultra, from its first start to CountriesSwiftUI's first launch: 170 MB in 5,163 fetches. `slim profile -o OUT PROFILE FETCH.log` joins a log to a profile.
+`recipes/app.profile` is recorded this way on a Galaxy S23 Ultra, from the install of a new iOS and its first start to three apps: CountriesSwiftUI (SwiftUI), Wonderous (Flutter) and ExampleMVVM (UIKit, with the keyboard). They used 13,839 runs of pages, 0.69 GB in 5,056 files. The profile takes the dyld cache in 64 KB pieces and the other files as the profile before it had them, since the download is nearly the same: 9,112 runs in 5,049 files, 1.03 GB (the dyld cache 0.75 GB). `slim profile -o OUT PROFILE FETCH.log` joins a log to a profile.
 
 ## Compression
 
@@ -192,7 +193,7 @@ The GPU library must have the Adreno 618 patch: iDroid's has it since v0.11.0. W
    3. The index of iOS 27.2.1, made through the mirror; its files compared with the local archive (done).
    4. The store reads from the IPSW: segments, their cache, and the preparation of the dyld cache by pieces (written). 163,623 pieces of ordinary files, 82 MB, are the same as in the archive, and so are 9.3 MB of the dyld cache from six of its files, after the processor rewrite for the Poco.
    5. The app makes the root from the index, and asks before the first download (done; [Installing from Apple](#installing-from-apple)).
-   6. Test on phones. Galaxy S23 Ultra, through the mirror: installed, iOS started and CountriesSwiftUI opened; the first start took 7 minutes, because the profile lacked what a new iOS needs (it has it now, not measured yet). Galaxy S25 Ultra, streamed, straight from Apple with the app's button: 45% before the session ended, with a pause; its network could not reach Apple's key server, so the two keys were copied to it. A whole install straight from Apple is not tested yet.
+   6. Test on phones. Galaxy S23 Ultra, through the mirror: installed, iOS started and CountriesSwiftUI opened; the first start took 7 minutes, because the profile lacked what a new iOS needs (it has it now, not measured yet). Galaxy S25 Ultra, streamed, straight from Apple with the app's button: 45% before the session ended, with a pause; its network could not reach Apple's key server, so the two keys were copied to it. Galaxy S23 Ultra, straight from Apple with the app's button and no computer: 9 minutes over Wi-Fi, 1,465.5 MB, no part twice; the first import took 43 s with iOS's first start, and the app opened.
 6. Profiles and background prefetch (done). `slim profile -o boot.profile FETCH.log...` joins a fetch log's ranges by file, in the order iOS first used them; `recipes/boot.profile` is from the boot and TestIosBuid's first launch (14,940 runs, 2.17 GB). At start the store fetches the profile in 1 MiB pieces, four at a time, while iOS boots; while ikernel's own requests are being fetched, one piece at a time goes on. A range being fetched is claimed, and a fetch overlapping it waits for it. When all of it is there the profile becomes `store.prefetch.done`. Prefetched lines in the fetch log have a seventh column, `prefetch`, which `slim profile` leaves out. On the Poco, the first boot reached the Home Screen in about 4 minutes, from about 8: the prefetch fetched 1.43 GB in 126 s, iOS waited on the network only in the first 100 s, and the rest is iOS's own first start.
 7. Lazy names (done). On a computer, thinning the package's root and then listing every folder gave the same 123,670 entries back. The Poco's installed iOS was thinned and three apps opened ([numbers](optimizations.md#what-the-files-themselves-take)). A fresh install of a package made with `-names` is not tested yet.
 

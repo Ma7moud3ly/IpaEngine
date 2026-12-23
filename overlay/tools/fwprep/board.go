@@ -17,6 +17,7 @@ var ipaBoardServices = []string{
 	"com.apple.frontboard.workspace",
 	"com.apple.UIKit.statusbarserver",
 	"com.apple.UIKit.KeyboardManagement.hosted",
+	"com.apple.SBUserNotification", // iOS's questions, such as whether the app may use the camera
 }
 
 // ipaBoardJobs are the daemons that stay when app mode runs ipa-board: what an app uses. Each

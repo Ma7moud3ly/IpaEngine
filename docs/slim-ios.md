@@ -4,8 +4,8 @@ How to make a slim iOS on your computer and put it on the phone. The phone gets 
 file of iOS but almost no contents, and fetches the rest from the computer over USB
 ([lazy-store.md](lazy-store.md)).
 
-This will be optional once the app can fetch iOS from Apple's servers by itself. That is not ready
-yet, so for now this is how iOS gets onto the phone.
+This is for developers. The app downloads iOS from Apple's server by itself, and only a build that is
+not a release mentions this way.
 
 ## What you need
 

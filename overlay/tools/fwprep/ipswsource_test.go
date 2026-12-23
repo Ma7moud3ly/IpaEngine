@@ -124,6 +124,47 @@ func TestRangeFileLimit(t *testing.T) {
 	}
 }
 
+// What is held stays over the limit until its last use.
+func TestRangeFileHold(t *testing.T) {
+	const seg = 256 << 10
+	src := &remote{data: make([]byte, 16*seg)}
+	r, err := openRangeFile(filepath.Join(t.TempDir(), "f"), src, 16*seg, 2*seg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	at := func(i int64) span { return span{i * seg, (i + 1) * seg} }
+	get := func(i int64) {
+		t.Helper()
+		if err := r.ensure([]span{at(i)}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.hold(nil, 0)
+	for i := range int64(6) {
+		get(i)
+	}
+	r.hold(map[int64]int{0: 2, at(1).Start: 1, at(2).Start: 1}, 2*seg)
+	if r.long != 4*seg {
+		t.Fatalf("%d segments kept, not the 3 held and one more", r.long/seg)
+	}
+	for i := int64(6); i < 12; i++ {
+		get(i)
+	}
+	r.used([]span{at(0), at(1)})
+	reads := src.reads.Load()
+	get(0)
+	get(2)
+	if src.reads.Load() != reads {
+		t.Error("a held segment was downloaded again")
+	}
+	r.used([]span{at(0), at(2)})
+	r.hold(nil, 2*seg)
+	if r.long > 2*seg || len(r.held) != 0 {
+		t.Errorf("%d segments kept, %d held at the end", r.long/seg, len(r.held))
+	}
+}
+
 // madeCache is a small file with the cache's tables: a data mapping with chains of pointers and a
 // code mapping.
 func madeCache() []byte {

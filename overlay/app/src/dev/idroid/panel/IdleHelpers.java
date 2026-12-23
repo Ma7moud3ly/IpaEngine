@@ -21,12 +21,13 @@ import java.util.Set;
  * Ends the iOS helpers that have nothing to do, which keeps the app's child processes under
  * Android's limit (EngineUsage.PROCESS_LIMIT). launchd starts each one again when something
  * asks for it. A helper is idle when it has used no processor time for IDLE_LOOKS looks in a
- * row; nothing ends while iOS installs an app or the lazy store fetches files.
+ * row, or for FETCHING_LOOKS while the lazy store fetches files, which a helper may wait for.
+ * Nothing ends while iOS installs an app or the store cannot reach its source.
  * BackgroundService runs it while iOS runs.
  */
 final class IdleHelpers extends Thread {
     private static final long LOOK_MS = 10_000;
-    private static final int IDLE_LOOKS = 2;
+    private static final int IDLE_LOOKS = 2, FETCHING_LOOKS = 6;
     /** Programs launchd starts on demand, as the kernel cuts their names (15 characters). */
     private static final Set<String> HELPERS = new HashSet<>(Arrays.asList(
             "installd",
@@ -69,10 +70,14 @@ final class IdleHelpers extends Thread {
     }
 
     private void look() {
-        if (busy()) {
+        FetchProgress.State store = FetchProgress.read(context);
+        long before = fetched;
+        fetched = store == null ? -1 : store.fetched;
+        if (Installer.busy() || jobs.guestBusy() || (store != null && (store.prefetching() || store.failing()))) {
             seen.clear();
             return;
         }
+        int looks = fetched != before ? FETCHING_LOOKS : IDLE_LOOKS;
         Map<Integer, Seen> now = new HashMap<>();
         int uid = Process.myUid();
         String[] entries = new File("/proc").list();
@@ -86,9 +91,9 @@ final class IdleHelpers extends Thread {
                 if (!HELPERS.contains(s.name) || !Os.readlink(dir + "/exe").contains("/libikernel.so")) continue;
                 s.ticks = EngineUsage.ticks(dir);
                 int pid = Integer.parseInt(e);
-                Seen before = seen.get(pid);
-                if (before != null && before.name.equals(s.name) && before.ticks == s.ticks) s.idle = before.idle + 1;
-                if (s.idle >= IDLE_LOOKS) {
+                Seen last = seen.get(pid);
+                if (last != null && last.name.equals(s.name) && last.ticks == s.ticks) s.idle = last.idle + 1;
+                if (s.idle >= looks) {
                     Os.kill(pid, OsConstants.SIGKILL);
                     Log.i("iDroid", "ended idle " + s.name);
                 } else {
@@ -99,13 +104,5 @@ final class IdleHelpers extends Thread {
             }
         }
         seen = now;
-    }
-
-    /** Whether iOS installs an app, or the lazy store has fetched something since the last call. */
-    private boolean busy() {
-        FetchProgress.State s = FetchProgress.read(context);
-        boolean fetching = s != null && (s.prefetching() || s.failing() || s.fetched != fetched);
-        fetched = s == null ? -1 : s.fetched;
-        return fetching || Installer.busy() || jobs.guestBusy();
     }
 }

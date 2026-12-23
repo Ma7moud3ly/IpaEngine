@@ -710,8 +710,8 @@ func appMode(root string) bool {
 	return err == nil && len(bytes.TrimSpace(b)) > 0
 }
 
-// Bump whenever appModeDisabledLabels, ipaBoardJobs or the extensions pruneAppMode removes change.
-const appModePruneVersion = "app-v4\n"
+// Bump whenever appModeDisabledLabels, ipaBoardJobs, ipaBoardServices or the extensions pruneAppMode removes change.
+const appModePruneVersion = "app-v5\n"
 
 // appModeStamp is what app mode adds to .launchd.pruned: turning app mode on or off prunes
 // again from .orig.

@@ -78,6 +78,7 @@ func storeCmd(args []string) error {
 		return err
 	}
 	defer s.close()
+	s.waits = true
 	ln, err := s.listen(*sock)
 	if err != nil {
 		return err
@@ -100,6 +101,7 @@ func openStore(r, source, logPath string, keep int64) (*store, error) {
 	s := &store{
 		roots: rootNames(r),
 		opts:  HostOptions(),
+		keep:  keep,
 		files: map[string]*fileClaims{},
 		words: map[string][]byte{},
 	}
@@ -168,6 +170,7 @@ type store struct {
 	roots  []string // the root's path, and its other name (/data/data and /data/user/0)
 	source pieceSource
 	ipsw   *ipswSource // the source, where it is the IPSW
+	keep   int64       // how much of the IPSW stays on the disk, in bytes
 	opts   Options
 	logMu  sync.Mutex
 	log    *os.File
@@ -178,6 +181,7 @@ type store struct {
 	files   map[string]*fileClaims // the ranges being fetched, by file
 
 	needing atomic.Int32 // ikernel's requests being fetched
+	waits   bool         // for a connection, rather than fail ikernel's requests
 
 	cacheMu sync.Mutex
 	cache   *cacheLayout
@@ -238,13 +242,67 @@ func (s *store) serve(c net.Conn) {
 		fmt.Fprintf(c, "err %d\n", syscall.EINVAL)
 		return
 	}
-	if err := s.need(p, off, n); err != nil {
+	if err := s.needOnline(c, p, off, n); err != nil {
 		s.prog.failed()
 		fmt.Fprintf(os.Stderr, "store: %s @%d+%d: %v\n", p, off, n, err)
 		answer(c, err)
 		return
 	}
 	answer(c, nil)
+}
+
+var (
+	onlineRetry = time.Second     // between two tries without a connection
+	onlineMark  = 2 * time.Second // how often the app is told that there is none
+)
+
+// needOnline is need, which without a connection tries again until there is one, or until who
+// asked on c is gone (ikernel waits for 5 minutes). The app shows a message meanwhile.
+func (s *store) needOnline(c net.Conn, p string, off, n int64) error {
+	err := s.need(p, off, n)
+	if !s.waits || !offline(err) {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "store: %s @%d+%d waits for a connection: %v\n", p, off, n, err)
+	gone, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		c.Read(make([]byte, 1)) // nothing more is sent: it ends when c does
+		close(gone)
+	}()
+	var marks sync.WaitGroup
+	marks.Add(1)
+	go func() {
+		defer marks.Done()
+		for {
+			s.prog.failed()
+			select {
+			case <-done:
+				return
+			case <-time.After(onlineMark):
+			}
+		}
+	}()
+	for wait := true; wait && offline(err); {
+		select {
+		case <-gone:
+			wait = false
+		case <-time.After(onlineRetry):
+			err = s.need(p, off, n)
+		}
+	}
+	close(done)
+	marks.Wait()
+	if err == nil {
+		s.prog.lastErr.Store(0)
+	}
+	return err
+}
+
+// offline is whether err is a failed download that may work later.
+func offline(err error) bool {
+	var r *rangeError
+	var u *url.Error
+	return (errors.As(err, &r) || errors.As(err, &u)) && !final(err)
 }
 
 // answer tells ikernel "ok" or "err ERRNO".

@@ -27,7 +27,7 @@ import android.widget.TextView;
  * IpaEngine's first-run screen, in place of iDroid's guide: one page of checks (processor,
  * kernel, memory, storage, iOS installed, Android's background limits, which stop nobody) and Continue, which
  * opens the home screen. When iOS is missing the page downloads it from Apple after a tap that
- * shows the size (IosDownloadService), or says how to install it from a computer.
+ * shows the size (IosDownloadService). A developer build also says how to install it from a computer.
  */
 public final class IpaSetupActivity extends Activity {
     private Ui ui;
@@ -82,7 +82,7 @@ public final class IpaSetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        render();  // what was changed elsewhere (Settings, ADB, the computer) shows on coming back
+        render();  // what was changed elsewhere (Settings, ADB) shows on coming back
     }
 
     @Override
@@ -132,7 +132,8 @@ public final class IpaSetupActivity extends Activity {
                 kernel ? ui.ok : ui.error);
 
         long memory = Setup.totalMemory(this);
-        check(R.string.device_memory, Setup.bytes(memory), memory >= (5L << 30) ? ui.ok : ui.warn);
+        // A phone sold with 4 GB reports less: the kernel keeps some. Less than that is only a warning.
+        check(R.string.device_memory, Setup.bytes(memory), memory >= (3L << 30) ? ui.ok : ui.warn);
         check(R.string.device_storage, getString(R.string.device_storage_ok, Setup.bytes(Setup.freeStorage(this))),
                 Setup.freeStorage(this) >= (4L << 30) ? ui.ok : ui.warn);
 
@@ -192,9 +193,21 @@ public final class IpaSetupActivity extends Activity {
                     : getString(R.string.setup_ios_download, size), v -> download(size));
             b.setEnabled(room);
         }
-        ui.text(body, getText(R.string.setup_ios_computer), 15, ui.textSecondary, ui.dp(16));
-        ui.code(body, "sh tools/slim/install-slim.sh ROOT.tar");
-        ui.button(body, getString(R.string.setup_check_again), v -> render());
+        if (developerBuild()) {
+            ui.text(body, getText(R.string.setup_ios_computer), 15, ui.textSecondary, ui.dp(16));
+            ui.code(body, "sh tools/slim/install-slim.sh ROOT.tar");
+            ui.button(body, getString(R.string.setup_check_again), v -> render());
+        }
+    }
+
+    /** Whether this is no release: a release's version is its tag alone (0.1.0), others add a commit. */
+    private boolean developerBuild() {
+        try {
+            String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return version == null || version.contains("-");
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     /** Starts the download; on a metered network, after one more question. */

@@ -31,6 +31,7 @@
     <string name="setup_ios_preparing">Preparing…</string>
     <string name="setup_ios_pause">Pause</string>
     <string name="setup_ios_failed">The download stopped. Check the connection and the free storage, then continue: what is downloaded stays.</string>
+    <!-- Developer builds only. -->
     <string name="setup_ios_computer">Or install it from a computer: connect the phone and run</string>
     <string name="setup_check_again">Check again</string>
     <string name="setup_background">Background</string>
