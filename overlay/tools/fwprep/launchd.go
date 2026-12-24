@@ -710,8 +710,8 @@ func appMode(root string) bool {
 	return err == nil && len(bytes.TrimSpace(b)) > 0
 }
 
-// Bump whenever appModeDisabledLabels, ipaBoardJobs, ipaBoardServices or the extensions pruneAppMode removes change.
-const appModePruneVersion = "app-v6\n"
+// Bump whenever appModeDisabledLabels, ipaBoardJobs, ipaBoardServices, ipaBoardHeld or the extensions pruneAppMode removes change.
+const appModePruneVersion = "app-v7\n"
 
 // appModeStamp is what app mode adds to .launchd.pruned: turning app mode on or off, or
 // gestaltCache coming or going, prunes again from .orig.
@@ -767,7 +767,7 @@ var appModeKeptExtensions = map[string]bool{
 // pruneAppMode takes out of a pruned cache what the Home Screen alone uses: the daemons in
 // appModeDisabledLabels and the widget and poster (wallpaper) extensions. The Home Screen
 // then has no widgets and no wallpaper. With board, SpringBoard's job runs ipa-board and
-// keeps only ipaBoardServices, and of the other daemons only ipaBoardJobs stay, and
+// keeps only ipaBoardServices, with ipaBoardHeld added, and of the other daemons only ipaBoardJobs stay, and
 // gestaltJob with gestalt.
 func pruneAppMode(doc map[string]any, board, gestalt bool) {
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
@@ -790,6 +790,9 @@ func pruneAppMode(doc map[string]any, board, gestalt bool) {
 							services[name] = v
 						}
 					}
+				}
+				for _, name := range ipaBoardHeld {
+					services[name] = true
 				}
 				job["MachServices"] = services
 			}

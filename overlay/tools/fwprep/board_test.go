@@ -33,16 +33,27 @@ func TestIPABoardJobs(t *testing.T) {
 	}
 }
 
-// ipa-board receives iOS's questions, and none of SpringBoard's other services.
+// ipa-board receives iOS's questions and has the names of ipaBoardHeld, whose daemons are off, and
+// none of SpringBoard's other services.
 func TestIPABoardServices(t *testing.T) {
 	doc := map[string]any{"LaunchDaemons": map[string]any{"a": map[string]any{
-		"Label": "com.apple.SpringBoard",
+		"Label":        "com.apple.SpringBoard",
 		"MachServices": map[string]any{"com.apple.SBUserNotification": true, "com.apple.springboard.other": true},
 	}}}
 	pruneAppMode(doc, true, false)
 	services := doc["LaunchDaemons"].(map[string]any)["a"].(map[string]any)["MachServices"].(map[string]any)
-	if len(services) != 1 || services["com.apple.SBUserNotification"] != true {
+	if len(services) != 1+len(ipaBoardHeld) || services["com.apple.SBUserNotification"] != true {
 		t.Errorf("services %v", services)
+	}
+	for _, name := range ipaBoardHeld {
+		if services[name] != true {
+			t.Errorf("%s is missing", name)
+		}
+	}
+	for _, label := range []string{"com.apple.aonsensed", "com.apple.geod", "com.apple.biometrickitd.pearl", "com.apple.bluetoothd"} {
+		if ipaBoardJobs[label] {
+			t.Errorf("%s stays, and ipa-board has its service", label)
+		}
 	}
 }
 

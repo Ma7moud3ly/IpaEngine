@@ -22,6 +22,17 @@ var ipaBoardServices = []string{
 	"com.apple.SBUserNotification", // iOS's questions, such as whether the app may use the camera
 }
 
+// ipaBoardHeld are Mach services of daemons that are off, which ipa-board's job has instead. The
+// services that use them look a missing one up again at once, without end, and with launchd keep
+// three processors busy. ipa-board answers for com.apple.geod (startGeo in ipa-board.c); what is
+// sent to the others stays unread.
+var ipaBoardHeld = []string{
+	"com.apple.aonsensed.xpc",        // asked for by locationd
+	"com.apple.geod",                 // locationd
+	"com.apple.pearld",               // backboardd: Face ID
+	"com.apple.BTAudioHALPlugin.xpc", // audiomxd: Bluetooth sound
+}
+
 // ipaBoardJobs are the daemons that stay when app mode runs ipa-board: what an app uses. Each
 // is a process, and Android 12 on stops an app's child processes beyond 32. The first group
 // starts with iOS or with any app, the second when an app asks for it.
@@ -49,6 +60,8 @@ var ipaBoardJobs = map[string]bool{
 	"com.apple.fontservicesd":            true,
 	"com.apple.InputUI":                  true,
 	"com.apple.locationd":                true, // also turns the screen with the phone
+	"com.apple.systemstatusd":            true, // locationd crashes without it
+	"com.apple.nanoregistryd":            true, // locationd answers no app without it
 
 	"com.apple.tccd":                           true,
 	"com.apple.securityd":                      true,

@@ -162,7 +162,7 @@ system app, takes its place: it gives the app a scene, a display and touches.
 These were measured on 19 December 2026, on the Poco X3 NFC. On 24 December, with the changes below, two
 starts there took 7.1 s from the tap to the first picture of a Compose app.
 
-- **Only the services an app uses.** App mode keeps 34 of iOS's services (`ipaBoardJobs` in
+- **Only the services an app uses.** App mode keeps 36 of iOS's services (`ipaBoardJobs` in
   `board.go`), and most of those start only when an app asks for them. On the Galaxy S23 Ultra
   (23 December 2026):
 
@@ -175,6 +175,19 @@ starts there took 7.1 s from the tap to the first picture of a Compose app.
   well there were up to 37, so an app can still pass 32: the home screen says so while
   Android's limit is on. `IdleHelpers` ends eight helpers once they are idle: on the S23
   25 processes stay with an app open, and 28 for half a minute after an import.
+
+  `ipa-board` holds the names of four services that are off (`ipaBoardHeld`), and answers for `com.apple.geod`.
+  Without them, the services that use them look them up again without end. On the Poco X3 NFC with a Compose
+  app open (24 December 2026):
+
+  | Processor cores used | Names missing | Names held |
+  |---|---|---|
+  | `launchd` | 1.3 | 0.01 |
+  | `backboardd` | 0.95 | 0 |
+  | `locationd` | 0.65 | 0.02 to 0.04 |
+
+  `locationd` then finishes its start, and answers apps that ask for the location. Its start brings five more
+  processes: 30 stay with an app open, and 34 with a web page.
 
   iOS tests its cryptography at each start (`cc_fips_test`), and `launchd` waits for it. ikernel
   (`kernel/crypto_check.cpp`) lets the whole test run until it has passed with this version of the
@@ -279,7 +292,7 @@ seconds after iOS starts are slower and do not count.
 | ClarityBoard, Apple's simpler Home Screen | Took as long as SpringBoard and never opened the app |
 | Hide the XPC services `backboardd` starts (`com.apple.datamigrator`, `UserFontManager` and others) | iOS waited for them and no app opened |
 | Turn off `logd_helper` alone | `logd` ended and started again without end; both are off now |
-| Turn off `geod` or `sleepd` | Other services kept asking for them and used the processor all the time. With `ipaBoardJobs` those services are off as well, and so are these |
+| Turn off `geod` or `sleepd` | Other services kept asking for them and used the processor all the time. `geod` is off now, and `ipa-board` answers in its place; `sleepd` is off with the services that ask for it |
 
 ## What is next
 

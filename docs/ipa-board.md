@@ -174,7 +174,9 @@ app mode, `fwprep job` (`overlay/tools/fwprep/board.go`, `launchd.go`):
 - points SpringBoard's job at ipa-board, with only `PurpleSystemAppPort`,
   `com.apple.frontboard.systemappservices`, `com.apple.frontboard.workspace`,
   `com.apple.UIKit.statusbarserver`, `com.apple.UIKit.KeyboardManagement.hosted` and
-  `com.apple.SBUserNotification` left in its `MachServices`;
+  `com.apple.SBUserNotification` left in its `MachServices`, and the names in `ipaBoardHeld` added:
+  services that are off. `startGeo` answers each request to `com.apple.geod` with an empty dictionary,
+  which `locationd` waits for; requests to the others stay unread;
 - removes the ipa-launch job;
 - renames `AXSpringBoardServerInstance.framework` to `….ipa-board-off`. Accessibility loads it
   into the system app when the app comes to the foreground, and it links SpringBoardUI, which

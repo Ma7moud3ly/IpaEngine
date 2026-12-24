@@ -12,6 +12,7 @@
 // It takes iOS's questions (CFUserNotification: may the app use the camera?) as SpringBoard does
 // and has the Android app ask them (startAsks): the file ask-N beside app-open is a question,
 // answer-N the button, and the byte 'A' in app-open says that there is an answer.
+// It answers for com.apple.geod, with nothing (startGeo).
 // No Home Screen, Lock Screen, wallpaper or widgets. It logs to /private/var/tmp/ipa-board.log.
 // After an uninstall (the Android app writes /private/var/idroid/ls-rebuild) it rebuilds
 // Launch Services' database, which then drops the deleted app.
@@ -474,6 +475,44 @@ static void startAsks(void) {
   if (r || pthread_create(&thread, 0, askThread, (void *)(long)port) != 0) blog("no questions: %#x", r);
 }
 
+// Listens as com.apple.geod (Apple's map and place data, whose daemon app mode leaves out) and answers each request
+// with an empty dictionary: locationd waits for the answers before it serves an app. Messages that want no reply
+// are dropped.
+static void startGeo(void) {
+  static void (*setHandler)(void *, void *), (*resume)(void *), (*sendMessage)(void *, void *), (*release)(void *);
+  static void *(*typeOf)(void *), *(*createReply)(void *), *(*remote)(void *), *connection, *dictionary;
+  void *(*listen)(const char *, void *, unsigned long long) =
+      (void *(*)(const char *, void *, unsigned long long))dlsym(RTLD_DEFAULT, "xpc_connection_create_mach_service");
+  setHandler = (void (*)(void *, void *))dlsym(RTLD_DEFAULT, "xpc_connection_set_event_handler");
+  resume = (void (*)(void *))dlsym(RTLD_DEFAULT, "xpc_connection_resume");
+  sendMessage = (void (*)(void *, void *))dlsym(RTLD_DEFAULT, "xpc_connection_send_message");
+  release = (void (*)(void *))dlsym(RTLD_DEFAULT, "xpc_release");
+  typeOf = (void *(*)(void *))dlsym(RTLD_DEFAULT, "xpc_get_type");
+  createReply = (void *(*)(void *))dlsym(RTLD_DEFAULT, "xpc_dictionary_create_reply");
+  remote = (void *(*)(void *))dlsym(RTLD_DEFAULT, "xpc_dictionary_get_remote_connection");
+  connection = dlsym(RTLD_DEFAULT, "_xpc_type_connection");
+  dictionary = dlsym(RTLD_DEFAULT, "_xpc_type_dictionary");
+  if (!listen || !setHandler || !resume || !sendMessage || !release || !typeOf || !createReply || !remote ||
+      !connection || !dictionary) {
+    blog("no geod: xpc is missing");
+    return;
+  }
+  void *service = listen("com.apple.geod", 0, 1);  // 1: a listener
+  if (!service) return;
+  setHandler(service, ^(void *peer) {
+    if (typeOf(peer) != connection) return;
+    setHandler(peer, ^(void *message) {
+      if (typeOf(message) != dictionary) return;
+      void *reply = createReply(message);
+      if (!reply) return;
+      sendMessage(remote(message), reply);
+      release(reply);
+    });
+    resume(peer);
+  });
+  resume(service);
+}
+
 static void watchBacks(void) {
   int token;
   mkfifo(kBack, 0666);
@@ -851,6 +890,7 @@ static BOOL didFinishLaunching(id self, SEL cmd, id app, id options) {
   }
   watchBacks();
   startAsks();
+  startGeo();
   void *opens;
   if (pthread_create(&opens, 0, watchOpens, 0) != 0) blog("no thread for opens");
   // No app chosen yet: iOS runs to install one.
