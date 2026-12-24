@@ -20,7 +20,7 @@ Import an `.ipa`, tap it, and it opens like any Android app.<br>
 <img src="docs/images/screen-install.png" width="23%" alt="Downloading iOS from Apple's server: 33%, about 5 minutes left">&nbsp;
 <img src="docs/images/screen-empty.png" width="23%" alt="The home screen after installing iOS: the engine is off, 1.2 GB of storage, no apps yet">&nbsp;
 <img src="docs/images/screen-home.png" width="23%" alt="The home screen: the engine's memory, processor, processes and storage, and two imported apps">&nbsp;
-<img src="docs/images/screen-app.png" width="23%" alt="Wonderous, a Flutter app for iPhone, running on a Galaxy S23 Ultra">
+<img src="docs/images/screen-app.png" width="23%" alt="Wonderous, a Flutter app for iPhone, running on a Poco X3 NFC">
 
 </div>
 
@@ -60,8 +60,9 @@ IpaEngine runs only your app and the parts of iOS it needs:
 
 - **Smaller download:** 1.5 GB, not 11 GB
 - **Less space:** 3 GB free, not 50 GB. iOS itself takes 1.2 GB
+- **Older processors:** Armv8.0, such as the Snapdragon 680, which iDroid does not support
 - **Older kernels:** Linux 4.14, not 4.19
-- **Faster start:** 20 seconds, not 55, on the same phone
+- **Faster start:** 7 seconds, not 55, on the same phone
 - **Faster installs:** 2 to 4 seconds per app, not a minute
 
 ## What's different from iDroid
@@ -76,12 +77,13 @@ IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what r
 | **What starts** | all of iOS | your app and the services it needs: 25 to 28 processes with an app open |
 | **Android's limit of 32 child processes** | lifted during setup | can stay on, as with the apps we tested; the home screen warns that bigger ones may close |
 | **Memory** | 6 GB of RAM, 8 GB recommended | 4 GB or more (4 GB is not tested yet) |
-| **Time until the app starts** (iOS stopped) | 54.7 s, after SpringBoard | 20.5 s, with ipa-board |
+| **Time until the app starts** (iOS stopped) | 54.7 s, after SpringBoard | 7.1 s, with ipa-board |
 | **Installing an app** (iOS running) | about a minute: iOS registers all of its apps again | 2 to 4 s: iOS registers only the new app |
 | **Flutter apps** (Wonderous, scrolling) | 8 frames a second, in wide colour | 25 to 32, or 42 with Fast graphics |
 | **Siri's speech models** | downloaded in the background (~700 MB) | never downloaded |
 | **Languages** | all | English |
 | **Opening an app** | from the Home Screen inside iOS | from an Android app list, or its own Android home-screen shortcut |
+| **Processor** | Armv8.1 or newer (LSE atomics) | Armv8.0 or newer: the missing instructions are [done in software](docs/lse.md) |
 | **Kernel** | Linux 4.19+ (without pointer authentication) | Linux 4.14+ (without pointer authentication) |
 
 Download, storage and processes are measured on a Galaxy S23 Ultra after a new install; the storage is the size Android
@@ -131,6 +133,9 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
   import, so it is ready in seconds. If that fails, iOS registers every app, as iDroid does.
 - **Faster Flutter apps** (not in iDroid). Flutter draws in normal colour in place of wide colour, 3 to 5 times faster
   on a Poco X3 NFC ([how](docs/optimizations.md#6-faster-graphics-in-flutter-apps)).
+- **Older processors** (not in iDroid). iOS needs instructions that Armv8.0 processors, such as the Snapdragon 680, do
+  not have. IpaEngine does them in software, for about 1 to 2% of the processor time while an app scrolls
+  ([how](docs/lse.md)). Tested on one phone, a Huawei nova 9 SE.
 - **Your iOS apps in an Android list.** Tap one to open it. Its menu pins it to the Android home screen or uninstalls
   it, data included.
 - **The engine at a glance.** The home screen shows the memory, processor, processes and storage in use, and which app is
@@ -145,14 +150,14 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 
 | Requirement | Details |
 | --- | --- |
-| **Processor** | arm64 with LSE atomics |
+| **Processor** | arm64: Armv8.0 or newer. Those without LSE atomics or FP16 are [new and tested on one phone](docs/lse.md). |
 | **Kernel** | Linux 4.14+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (as iDroid). |
 | **Memory** | 4 GB RAM or more. Tested with 6 GB and 12 GB; 4 GB is not tested yet. |
 | **Free storage** | 3 GB for the install, plus your apps |
-| **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 618 is tested. |
+| **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 610 and 618 are tested; on the 610, choose Fast in Settings > Graphics for Flutter apps. |
 | **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. |
 | **Firmware** | iOS 27.2.1 for iPhone 14 (Apple's software, under Apple's license) |
-| **Tested on** | Poco X3 NFC (Snapdragon 732G, Android 12, Linux 4.14) and Galaxy S23 Ultra (Snapdragon 8 Gen 2, Android 17) |
+| **Tested on** | Poco X3 NFC (Snapdragon 732G, Android 12, Linux 4.14), Galaxy S23 Ultra (Snapdragon 8 Gen 2, Android 17) and Huawei nova 9 SE (Snapdragon 680, Android 11, Linux 4.19) |
 
 ## Structure
 
@@ -160,7 +165,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 upstream/idroid/    iDroid v0.11.0, untouched (git submodule)
 overlay/            IpaEngine's files, laid over iDroid at build time (overlay.lock pins what they replace)
   app/              the Android app: app list, installer, settings, lazy store client
-  kernel/           ikernel: faults and reads that wait for the lazy store
+  kernel/           ikernel: faults and reads that wait for the lazy store, older processors
   guest/board/      ipa-board, the system app in SpringBoard's place
   guest/applaunch/  ipa-launch, the fallback for a build without ipa-board
   guest/installer/  ipa-register, which registers one app after an import
@@ -194,6 +199,7 @@ it and tap **Download iOS**.
 | --- | --- |
 | [docs/structure.md](docs/structure.md) | every folder and file, and where to change what |
 | [docs/optimizations.md](docs/optimizations.md) | what is smaller and faster than iDroid, how, and by how much |
+| [docs/lse.md](docs/lse.md) | older processors (Armv8.0): how their missing instructions run, tests and speed |
 | [docs/building.md](docs/building.md) | building the APK, app mode, `fwprep ranges` |
 | [docs/slim-ios.md](docs/slim-ios.md) | for developers: making a slim iOS on your computer and putting it on the phone |
 | [docs/overlay.md](docs/overlay.md) | how the overlay sits on iDroid, every override, moving to a new iDroid release |

@@ -159,8 +159,8 @@ system app, takes its place: it gives the app a scene, a display and touches.
 | The app starts | 54.7 s | 20.5 s |
 | Its first picture | 56.1 s | 24.9 s |
 
-These were measured on 19 December 2026. Later starts on the same phone took longer, up to about
-60 s; the cause is not known yet.
+These were measured on 19 December 2026, on the Poco X3 NFC. On 24 December, with the changes below, two
+starts there took 7.1 s from the tap to the first picture of a Compose app.
 
 - **Only the services an app uses.** App mode keeps 33 of iOS's services (`ipaBoardJobs` in
   `board.go`), and most of those start only when an app asks for them. On the Galaxy S23 Ultra

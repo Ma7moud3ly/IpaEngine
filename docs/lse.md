@@ -1,10 +1,13 @@
-# Processors of Armv8.0: no LSE, no FP16
+# Older processors: Armv8.0, without LSE and FP16
 
-`ikernel` runs instructions of iOS that Armv8.0 processors do not have. **Not finished:** iOS
-starts and runs a first app, but little has been tried. Only developer builds let these phones past the
-setup screen.
+`ikernel` runs instructions of iOS that Armv8.0 processors do not have. iDroid does not support these
+processors. The setup screen lets them through, and says that the missing instructions are done in software.
 
 These are the Cortex-A53, A57, A72 and A73, so Snapdragon 680 and Kirin 710, 960 and 970, for example.
+**Tested on one phone**, a Huawei nova 9 SE (Snapdragon 680, Android 11, Linux 4.19). The other
+[requirements](../README.md#requirements), such as Linux 4.14, still apply. On processors that have the
+instructions, none of this runs (checked on a Poco X3 NFC).
+
 Counts are for iOS 27.2.1's shared cache:
 
 | Set | What it does | Instructions |
@@ -80,6 +83,14 @@ has not been run yet.
 ## With iOS
 
 On the same Huawei, iOS 27.2.1 starts, installs apps and opens them. Touch and the keyboard work.
+
+**What it costs.** Share of the time of iOS's running threads spent in the stubs, from 1,100 to 2,400 samples
+a run (24 December 2026):
+
+| | Atomics, in the app | Atomics, all of iOS | FP16 |
+| --- | --- | --- | --- |
+| KMP App, scrolling (2 runs) | 0.5 and 0.8% | 1.4 and 1.5% | none seen |
+| Wonderous, swiping (2 runs) | 0.5 and 1.4% | 1.0 and 1.6% | none seen |
 
 | ExampleMVVM (UIKit) and CountriesSwiftUI | Time |
 | --- | --- |

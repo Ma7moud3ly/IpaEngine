@@ -113,8 +113,8 @@ public final class IpaSetupActivity extends Activity {
 
         Setup.CpuCheck cpu = Setup.checkCpu();
         String missing = cpu.missingRequired, emulated = cpu.emulated;
-        // ikernel does the atomic instructions in software (docs/lse.md), so far for us to try only.
-        if ("atomics".equals(missing) && developerBuild()) {
+        // ikernel does the atomic instructions in software (docs/lse.md).
+        if ("atomics".equals(missing)) {
             missing = null;
             emulated = emulated == null ? "atomics" : "atomics, " + emulated;
         }
