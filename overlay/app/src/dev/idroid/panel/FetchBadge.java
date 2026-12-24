@@ -40,6 +40,7 @@ final class FetchBadge {
     /** Shows, changes or hides the label for the store's state now. */
     void update(FetchProgress.State s) {
         long bytes = downloading(s);
+        if (s.prefetching()) grewAt = 0;  // the MB after it are a download of their own
         if (s.prefetching()) show(activity.getString(R.string.start_fetching_percent, (int) (100 * s.done / s.total)));
         else if (bytes >= 1 << 20) show(activity.getString(R.string.start_fetching_mb, bytes >> 20));
         else if (bytes >= 0) show(activity.getString(R.string.fetch_files));

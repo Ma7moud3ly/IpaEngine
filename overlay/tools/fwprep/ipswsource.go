@@ -325,7 +325,7 @@ func (s *ipswSource) batches(ranges []profilePiece) ([]*ipswWork, error) {
 // prefetchIPSW fetches the profile's ranges; once all of it is there, the profile becomes
 // PROFILE.done. It returns the last failure.
 func (s *store) prefetchIPSW(profile string, ranges []profilePiece) error {
-	if err := s.fetchIPSW(ranges, false); err != nil {
+	if err := s.fetchIPSW(ranges); err != nil {
 		return err
 	}
 	return os.Rename(profile, profile+".done")
@@ -333,8 +333,8 @@ func (s *store) prefetchIPSW(profile string, ranges []profilePiece) error {
 
 // fetchIPSW fetches the ranges that are not in the root yet. The progress is in bytes of the
 // download. While ikernel's requests are being fetched, only the first worker goes on, unless
-// iOS waits for these ranges now. It returns the last failure.
-func (s *store) fetchIPSW(ranges []profilePiece, now bool) error {
+// iOS waits for these ranges (urgent). It returns the last failure.
+func (s *store) fetchIPSW(ranges []profilePiece) error {
 	t0 := time.Now()
 	var last atomic.Value
 	fail := func(err error) {
@@ -365,7 +365,7 @@ func (s *store) fetchIPSW(ranges []profilePiece, now bool) error {
 		go func() {
 			defer wg.Done()
 			for failed.Load() < ipswErrors {
-				for !now && w > 0 && s.needing.Load() > 0 { // iOS's own requests go first
+				for w > 0 && s.needing.Load() > 0 && !s.urgent.Load() { // iOS's own requests go first
 					time.Sleep(5 * time.Millisecond)
 				}
 				i := next.Add(1) - 1

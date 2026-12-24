@@ -81,6 +81,7 @@ final class FetchProgress {
     private TextView line, error;
     private boolean hidden;
     private boolean failed;  // at the last look
+    private boolean shown;   // iOS's app is on screen, no start screen
 
     private FetchProgress(Activity a) {
         activity = a;
@@ -111,11 +112,14 @@ final class FetchProgress {
     private void update() {
         State s = read(activity);
         if (s == null || BootAnimation.showing() || activity.isFinishing() || activity.isDestroyed()) {
+            shown = false;
             badge.reset();
             if (dialog != null) dialog.dismiss();
             dialog = null;
             return;
         }
+        if (!shown) WebParts.appShown(activity);
+        shown = true;
         long done = s.done, total = s.total;
         boolean failing = s.failing();
         if (failing && !failed) hidden = false;  // a new loss of the connection

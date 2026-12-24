@@ -71,7 +71,7 @@ func TestAhead(t *testing.T) {
 			defer s.prefetchMu.Unlock()
 			s.aheadMu.Lock()
 			defer s.aheadMu.Unlock()
-			return s.prog.ended.Load() == 1 && (s.prog.done.Load() > 5 || !s.aheadOf["web"])
+			return s.prog.ended.Load() == 1 && !s.aheadOf["web"]
 		}
 		for end := time.Now().Add(10 * time.Second); !idle(); time.Sleep(time.Millisecond) {
 			if time.Now().After(end) {
@@ -127,5 +127,48 @@ func TestAhead(t *testing.T) {
 	}
 	if got := ask("ahead web"); got != "ok\n" || src.fetches.Load() != 64 {
 		t.Errorf("all there: %q, %d fetches", got, src.fetches.Load())
+	}
+}
+
+// "soon NAME" leaves the source to iOS's own requests, until "ahead NAME" says that iOS waits.
+func TestSoon(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root")
+	os.MkdirAll(root, 0o755)
+	p := filepath.Join(root, "f")
+	os.WriteFile(p, nil, 0o644)
+	os.Truncate(p, 64<<20)
+	var list string
+	for i := range 200 {
+		list += fmt.Sprintf("root/f\t%d\t16384\n", i*64<<10)
+	}
+	os.WriteFile(filepath.Join(dir, "web.profile"), []byte(list), 0o644)
+	log, err := os.Create(filepath.Join(dir, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	src := &slow{wait: 10 * time.Millisecond}
+	s := &store{roots: []string{root}, source: src, files: map[string]*fileClaims{}, log: log}
+	s.needing.Store(1) // iOS is being served all the time
+	if err := s.ahead("web", false); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := src.fetches.Load(); n < 5 || n > 25 {
+		t.Errorf("%d fetches in 200 ms beside iOS's: not one worker's", n)
+	}
+	t0 := time.Now()
+	if err := s.ahead("web", true); err != nil {
+		t.Fatal(err)
+	}
+	for s.prog.ended.Load() == 0 {
+		if time.Since(t0) > time.Second {
+			t.Fatal("not faster once iOS waits")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if n := src.fetches.Load(); n != 200 {
+		t.Errorf("%d fetches for 200 pieces", n)
 	}
 }

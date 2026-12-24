@@ -52,6 +52,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `AppBack.java` | Android's back inside the iOS app |
 | `AskDialog.java` | iOS's permission questions as Android dialogs |
 | `LazyStore.java`, `FetchProgress.java`, `FetchBadge.java` | Start the lazy store; show its progress |
+| `WebParts.java` | Fetches what web pages use when an app that links WebKit opens |
 | `IosDownloadService.java` | Installs iOS from Apple's server |
 | `StopRuntime.java`, `BackgroundService.java` (override) | The notification and its Stop button |
 | **Device** | |
@@ -71,6 +72,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `lazy.cpp`, `lazy.h` | The lazy store's side in ikernel: finds missing parts, waits for them, maps them |
 | `names.cpp`, `names.h` | Lazy names: asks the store for files and folders not made yet |
 | `crypto_check.cpp`, `crypto_check.h` | Runs iOS's crypto self-test whole once after an update, then without its tests |
+| `flush.cpp`, `flush.h` | Flushes the processor cache for shared code, only for the pages that are in memory |
 | `timeline.cpp`, `timeline.h` | `--log time`: when each program starts and which services it talks to |
 | `loader.cpp`, `bsd.cpp`, `bsd_fs.cpp`, `bsd_sysctl.cpp`, `codesign.cpp`, `memobj.cpp`, `signals.cpp`, `trap.cpp`, `vm.cpp` (overrides) | Call `lazy.cpp` where iOS opens, reads, maps or runs a file |
 | `proc.cpp` (override) | Inserts `ipa-back.dylib` into the app |
@@ -125,7 +127,7 @@ The recipes in `slim/recipes/`:
 | File | What it lists |
 |---|---|
 | `boot.json` | What must be on the phone before anything is fetched |
-| `web.profile` | What to fetch when a web view first opens (76 MB) |
+| `web.profile` | What to fetch when an app with web pages, or a web view, first opens (76 MB) |
 | `app.profile` | What to prefetch for app mode, a new iOS's first start included (1.03 GB) |
 | `unused.txt` | Files and folders to leave out: Siri and others that no app used (`slim pack -skip`) |
 | `boot.profile` | What to prefetch for the Home Screen (2.17 GB) |

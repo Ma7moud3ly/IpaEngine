@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -37,8 +38,8 @@ import (
 // a time; while ikernel's requests are being fetched, one of them goes on. Once all of it is
 // there, the profile becomes store.prefetch.done.
 //
-// "ahead NAME\n" asks for the profile NAME.profile beside the root, what a kind of program uses
-// (ahead.go).
+// "ahead NAME\n" asks for the profile NAME.profile beside the root, what a kind of program uses,
+// and "soon NAME\n" for the same without haste (ahead.go).
 //
 // Its progress goes to store.progress beside the root (progress.go).
 //
@@ -195,7 +196,8 @@ type store struct {
 	prog storeProgress
 
 	aheadMu    sync.Mutex
-	aheadOf    map[string]bool // the profiles asked for, being fetched or all there
+	aheadOf    map[string]bool // the profiles asked for: true while being fetched, false once there
+	urgent     atomic.Bool     // iOS waits for the profile being fetched
 	prefetchMu sync.Mutex      // held by the profile being fetched: one at a time
 
 	names *names // nil without root.names.gz
@@ -236,8 +238,8 @@ func (s *store) serve(c net.Conn) {
 	if verb, p, _ := strings.Cut(line, " "); verb == "name" || verb == "list" {
 		answer(c, s.nameRequest(verb, filepath.Clean(p)))
 		return
-	} else if verb == "ahead" {
-		answer(c, s.ahead(p))
+	} else if verb == "ahead" || verb == "soon" {
+		answer(c, s.ahead(p, verb == "ahead"))
 		return
 	}
 	f := strings.SplitN(line, " ", 4)
@@ -492,16 +494,16 @@ func (s *store) prefetch(profile string) {
 		s.prefetchIPSW(profile, ranges)
 		return
 	}
-	if s.fetchRanges(ranges, 4, false) == nil {
+	if s.fetchRanges(ranges, 4) == nil {
 		os.Rename(profile, profile+".done")
 	}
 }
 
 // fetchRanges fetches the ranges, in their order, in pieces of at most prefetchPiece, some
 // workers at a time; while ikernel's requests are being fetched, only the first worker goes on,
-// unless iOS waits for these ranges now. A file the root lacks is passed over; after
+// unless iOS waits for these ranges (urgent). A file the root lacks is passed over; after
 // prefetchErrors failed fetches it stops. It returns the last failure.
-func (s *store) fetchRanges(ranges []profilePiece, workers int, now bool) error {
+func (s *store) fetchRanges(ranges []profilePiece, workers int) error {
 	const (
 		prefetchPiece  = 1 << 20
 		prefetchErrors = 8
@@ -530,7 +532,7 @@ func (s *store) fetchRanges(ranges []profilePiece, workers int, now bool) error 
 		go func(w int) {
 			defer wg.Done()
 			for failed.Load() < prefetchErrors {
-				for !now && w > 0 && s.needing.Load() > 0 {
+				for w > 0 && s.needing.Load() > 0 && !s.urgent.Load() {
 					time.Sleep(5 * time.Millisecond)
 				}
 				i := next.Add(1) - 1
@@ -767,8 +769,8 @@ func (s *store) readLayout(dir string) (*cacheLayout, error) {
 			}
 			for i := uint32(0); i < icount; i++ {
 				e := list[32*i:]
-				path, _, _ := strings.Cut(string(names[min(int64(le.Uint32(e[24:]))-from, int64(len(names))):]), "\x00")
-				l.images = append(l.images, &cacheImage{addr: le.Uint64(e), path: path})
+				path, _, _ := bytes.Cut(names[min(int64(le.Uint32(e[24:]))-from, int64(len(names))):], []byte{0})
+				l.images = append(l.images, &cacheImage{addr: le.Uint64(e), path: string(path)})
 			}
 		}
 		f.Close()

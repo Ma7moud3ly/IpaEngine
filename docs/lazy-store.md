@@ -171,7 +171,12 @@ Record mode records what iOS used, not what was fetched. With an empty file `fil
 
 `recipes/app.profile` is recorded this way on a Galaxy S23 Ultra, from the install of a new iOS and its first start to three apps: CountriesSwiftUI (SwiftUI), Wonderous (Flutter) and ExampleMVVM (UIKit, with the keyboard). They used 13,839 runs of pages, 0.69 GB in 5,056 files. The profile takes the dyld cache in 64 KB pieces and the other files as the profile before it had them, since the download is nearly the same: 9,112 runs in 5,049 files, 1.03 GB (the dyld cache 0.75 GB). `slim profile -o OUT PROFILE FETCH.log` joins a log to a profile.
 
-`recipes/web.profile` is what a web page uses: 1,315 runs in 55 files, 76 MB (112 MB from Apple), from the Poco's fetch log of YouTube's page in Wonderous. It is not part of the install. The app puts it in `files/web.profile`; when a process of WebKit first starts, ikernel sends the store `ahead web`, and the store fetches the ranges that are missing, 8 at a time (4 from Apple), beside iOS's own requests. With a source that answers in 45 ms the profile took under 10 seconds, against about 4 minutes piece by piece. What playing a video uses is not in it, and comes as iOS asks for it.
+`recipes/web.profile` is what a web page uses: 1,315 runs in 55 files, 76 MB (112 MB from Apple), from the Poco's fetch log of YouTube's page in Wonderous. It is not part of the install. The app puts it in `files/web.profile`, and the store fetches the ranges that are missing, 8 at a time (4 from Apple), at one of two moments:
+
+- An app whose program or `Frameworks` link WebKit comes on screen, on a network that is not metered: `WebParts` sends the store `soon web`. While iOS has requests of its own, one fetch at a time goes on beside them.
+- A process of WebKit starts: ikernel sends `ahead web`, and all go on beside iOS's requests, also when `soon web` had begun.
+
+With a source that answers in 45 ms the profile took under 10 seconds, against about 4 minutes piece by piece. What playing a video uses is not in it, and comes as iOS asks for it.
 
 ## Compression
 

@@ -9,21 +9,25 @@ import (
 	"syscall"
 )
 
-// aheadWorkers fetch a profile that iOS waits for. slim serve answers small ranges one by one.
+// aheadWorkers fetch such a profile. slim serve answers small ranges one by one.
 const aheadWorkers = 8
 
 var aheadName = regexp.MustCompile(`^[a-z]+$`)
 
 // ahead starts fetching what NAME.profile beside the root lists and the root does not have yet,
 // and answers at once. The app shows its progress like the first prefetch's. A profile that
-// failed is fetched again the next time it is asked for.
-func (s *store) ahead(name string) error {
+// failed is fetched again the next time it is asked for. iOS's own requests go first, until
+// a call says that iOS waits for the profile now.
+func (s *store) ahead(name string, now bool) error {
 	if !aheadName.MatchString(name) {
 		return syscall.EINVAL
 	}
 	s.aheadMu.Lock()
 	defer s.aheadMu.Unlock()
-	if s.aheadOf[name] {
+	if running, asked := s.aheadOf[name]; asked {
+		if running && now {
+			s.urgent.Store(true)
+		}
 		return nil
 	}
 	ranges, err := readProfile(filepath.Join(filepath.Dir(s.roots[0]), name+".profile"))
@@ -37,11 +41,16 @@ func (s *store) ahead(name string) error {
 		s.aheadOf = map[string]bool{}
 	}
 	s.aheadOf[name] = true
+	s.urgent.Store(now)
 	go func() {
-		if err := s.fetchAhead(name, ranges); err != nil {
-			s.aheadMu.Lock()
+		err := s.fetchAhead(name, ranges)
+		s.aheadMu.Lock()
+		defer s.aheadMu.Unlock()
+		s.urgent.Store(false)
+		if err != nil {
 			delete(s.aheadOf, name)
-			s.aheadMu.Unlock()
+		} else {
+			s.aheadOf[name] = false
 		}
 	}()
 	return nil
@@ -60,7 +69,7 @@ func (s *store) fetchAhead(name string, ranges []profilePiece) error {
 	s.prog.ended.Store(0)
 	defer s.prog.ended.Store(1)
 	if s.ipsw != nil {
-		return s.fetchIPSW(ranges, true)
+		return s.fetchIPSW(ranges)
 	}
-	return s.fetchRanges(ranges, aheadWorkers, true)
+	return s.fetchRanges(ranges, aheadWorkers)
 }
