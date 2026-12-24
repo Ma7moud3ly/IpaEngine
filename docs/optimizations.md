@@ -162,7 +162,7 @@ system app, takes its place: it gives the app a scene, a display and touches.
 These were measured on 19 December 2026, on the Poco X3 NFC. On 24 December, with the changes below, two
 starts there took 7.1 s from the tap to the first picture of a Compose app.
 
-- **Only the services an app uses.** App mode keeps 33 of iOS's services (`ipaBoardJobs` in
+- **Only the services an app uses.** App mode keeps 34 of iOS's services (`ipaBoardJobs` in
   `board.go`), and most of those start only when an app asks for them. On the Galaxy S23 Ultra
   (23 December 2026):
 

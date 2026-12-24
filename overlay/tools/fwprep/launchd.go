@@ -711,7 +711,7 @@ func appMode(root string) bool {
 }
 
 // Bump whenever appModeDisabledLabels, ipaBoardJobs, ipaBoardServices or the extensions pruneAppMode removes change.
-const appModePruneVersion = "app-v5\n"
+const appModePruneVersion = "app-v6\n"
 
 // appModeStamp is what app mode adds to .launchd.pruned: turning app mode on or off, or
 // gestaltCache coming or going, prunes again from .orig.

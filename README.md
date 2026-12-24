@@ -113,7 +113,7 @@ flowchart LR
    lazy store fetches the piece (16 KB to 256 KB, small files whole), writes it into the file, and iOS goes on. Each
    part is fetched once and kept. While iOS boots, a profile recorded from real runs is fetched in the background, so
    iOS rarely waits.
-3. **Start only what is needed.** 33 of iOS's services are kept, and most of them start only when an app asks. Siri,
+3. **Start only what is needed.** 34 of iOS's services are kept, and most of them start only when an app asks. Siri,
    widgets, wallpapers and the rest are off, and helpers that have nothing to do are ended.
 4. **Open the app straight away.** `ipa-board`, a small system app of our own, takes SpringBoard's place. It gives your
    app its scene, its display and its touches, and opens it as soon as iOS is up. No Home Screen is built.
