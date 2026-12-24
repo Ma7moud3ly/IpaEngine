@@ -675,7 +675,7 @@ func pruneLaunchdCache(root string) error {
 
 	pruneLaunchdDocWith(doc, watch, appCryptex)
 	if appMode(root) {
-		pruneAppMode(doc, ipaBoard(root))
+		pruneAppMode(doc, ipaBoard(root), !gestaltCached(root))
 	}
 	if jobs, ok := doc["LaunchDaemons"].(map[string]any); origErr == nil && !watch && (!ok || !hasNativeJobs(jobs)) {
 		return fmt.Errorf("launchd.plist.orig has no usable LaunchDaemons after pruning; restore the matching firmware's original and retry")
@@ -713,10 +713,13 @@ func appMode(root string) bool {
 // Bump whenever appModeDisabledLabels, ipaBoardJobs, ipaBoardServices or the extensions pruneAppMode removes change.
 const appModePruneVersion = "app-v5\n"
 
-// appModeStamp is what app mode adds to .launchd.pruned: turning app mode on or off prunes
-// again from .orig.
+// appModeStamp is what app mode adds to .launchd.pruned: turning app mode on or off, or
+// gestaltCache coming or going, prunes again from .orig.
 func appModeStamp(root string) string {
 	if ipaBoard(root) {
+		if !gestaltCached(root) {
+			return appModePruneVersion + "board gestalt\n"
+		}
 		return appModePruneVersion + "board\n"
 	}
 	if appMode(root) {
@@ -764,8 +767,9 @@ var appModeKeptExtensions = map[string]bool{
 // pruneAppMode takes out of a pruned cache what the Home Screen alone uses: the daemons in
 // appModeDisabledLabels and the widget and poster (wallpaper) extensions. The Home Screen
 // then has no widgets and no wallpaper. With board, SpringBoard's job runs ipa-board and
-// keeps only ipaBoardServices, and of the other daemons only ipaBoardJobs stay.
-func pruneAppMode(doc map[string]any, board bool) {
+// keeps only ipaBoardServices, and of the other daemons only ipaBoardJobs stay, and
+// gestaltJob with gestalt.
+func pruneAppMode(doc map[string]any, board, gestalt bool) {
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
 		off := map[string]bool{}
 		for _, l := range appModeDisabledLabels {
@@ -774,7 +778,7 @@ func pruneAppMode(doc map[string]any, board bool) {
 		for key, rawJob := range lds {
 			job, _ := rawJob.(map[string]any)
 			label, _ := job["Label"].(string)
-			if off[label] || board && !ipaBoardJobs[label] {
+			if off[label] || board && !ipaBoardJobs[label] && !(gestalt && label == gestaltJob) {
 				delete(lds, key)
 			} else if board && label == "com.apple.SpringBoard" {
 				job["ProgramArguments"] = []any{"/" + ipaBoardExe}

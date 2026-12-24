@@ -173,8 +173,13 @@ These were measured on 19 December 2026. Later starts on the same phone took lon
 
   Android 12 on allows 32 child processes. With sound, networking and the installer started as
   well there were up to 37, so an app can still pass 32: the home screen says so while
-  Android's limit is on. `IdleHelpers` ends seven helpers once they are idle: on the S23
+  Android's limit is on. `IdleHelpers` ends eight helpers once they are idle: on the S23
   25 processes stay with an app open, and 28 for half a minute after an import.
+
+  One more service, `com.apple.mobilegestalt.xpc`, runs only when its saved file is missing: on the
+  first start, after an iOS update and after a change of Settings > Graphics. The file tells apps
+  the screen's scale, which sets the size of everything they draw. That start takes about 5 s longer
+  (24 s, not 19, on the Huawei nova 9 SE).
 - **Switching apps.** `ipa-board` ends one app and opens the next while iOS keeps running: usually
   2 to 3 s, instead of about 50 s when iOS restarted.
 - **A lost connection does not close the app.** When a part of iOS cannot be fetched, the app waits for

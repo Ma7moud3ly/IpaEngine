@@ -237,7 +237,7 @@ them.
   iDroid and the licenses.
   The launcher's Settings shortcut (`app/res/xml/shortcuts.xml`) and the home screen's
   gear open it.
-- `IdleHelpers`: ends seven iOS helpers (the installer's, the icon service and four that run at
+- `IdleHelpers`: ends eight iOS helpers (the installer's, the icon service and five that run at
   start) once each has used no processor time for 20 seconds; launchd starts them again on
   demand. While the lazy store fetches files it takes 60 seconds, and while an app installs
   nothing ends. `BackgroundService` runs it while iOS runs.
