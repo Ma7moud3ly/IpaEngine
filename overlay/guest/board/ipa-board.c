@@ -2,8 +2,8 @@
 // ipa-board: app mode's system app in place of SpringBoard (docs/ipa-board.md in IpaEngine).
 // It starts FrontBoard's system shell, creates a scene for the app /private/var/idroid/app-mode
 // names, shows it full screen and brings it to the foreground: FrontBoard launches the app.
-// When the app ends it is launched again, up to kMaxFails short runs in a row; then the next
-// request to open it launches it.
+// When the app ends it is launched again, up to kMaxFails runs in a row that were short or
+// never drew; then the next request to open it launches it.
 // A byte in the FIFO /private/var/idroid/app-open says that app-mode names another app: it ends
 // the app that runs and launches that one. The byte 'B' there is Android's back: ipa-board asks
 // ipa-back.dylib in the app for it and writes the answer into the FIFO app-back beside it.
@@ -128,11 +128,16 @@ static id g_workspace, g_scene, g_binder, g_layoutElement;
 
 // The app's runs. All on the main queue.
 enum { kMaxFails = 5, kShortRunMs = 60000, kRelaunchMs = 1000 };
-// The boot ends at the app's first content, or this long after its launch.
-enum { kContentMs = 30000, kContentPollMs = 250, kContentReady = 2 };
+// How long an app may take to its first content (watchLaunch): iOS's files it needs may still
+// be downloading (the lazy store).
+enum { kLaunchS = 180 };
+// The boot ends at the app's first content, or this long after its launch: later than the
+// launch's limit, so that the start screen stays while the app is launched again.
+enum { kContentMs = (kLaunchS + 10) * 1000, kContentPollMs = 250, kContentReady = 2 };
 static int g_launches, g_fails, g_relaunching, g_ready;
 static int g_gaveUp;  // the app ended too often and is not launched again
 static long g_launchedAt, g_contentState;
+static int g_drew;  // this run of the app has had content
 
 // Opening another app. All on the main queue. g_app counts the apps opened: what was put off
 // for an earlier one (a relaunch, the wait for its content) is dropped.
@@ -187,6 +192,7 @@ static void watchContent(void *arg) {
   long state = g_scene ? M0(long, g_scene, "contentState") : 0;
   if (state != g_contentState) blog("app content state %ld", state);
   g_contentState = state;
+  if (state == kContentReady) g_drew = 1;
   if (state == kContentReady || nowMs() - g_launchedAt >= kContentMs || !onMain(kContentPollMs, watchContent, arg))
     bootDone();
 }
@@ -202,7 +208,7 @@ static void relaunch(void *arg) {
 static void appEnded(void) {
   if (g_relaunching) return;
   long ran = nowMs() - g_launchedAt;
-  if (ran >= kShortRunMs) g_fails = 0;
+  if (ran >= kShortRunMs && g_drew) g_fails = 0;
   if (++g_fails > kMaxFails) {
     blog("app %s ended after %ld ms; not launched again", g_ident, ran);
     g_gaveUp = 1;
@@ -533,6 +539,46 @@ static void watchProcesses(void) {
   if (can(manager, "addObserver:")) M1(void, manager, "addObserver:", id, observer);
 }
 
+// FrontBoard asks its watchdog policy how much time a process has for a step (a launch, a scene
+// update) and ends the process after it: 10 to 20 s for a launch. IPABoardWatchdog is that
+// policy: iOS's own, with kLaunchS for the app until it has content.
+static id g_policy;  // iOS's own, retained
+static id watchdogPolicy(id self, SEL cmd, id process, id event) {
+  (void)self, (void)cmd;
+  id policy = M2(id, g_policy, "watchdogPolicyForProcess:eventContext:", id, process, id, event);
+  id bundle = process && can(process, "bundleIdentifier") ? M0(id, process, "bundleIdentifier") : 0;
+  if (!policy || g_drew || !bundle || !M1(BOOL, bundle, "isEqualToString:", id, str(g_ident))) return policy;
+  id longer = M0(id, getClass("NSMutableArray"), "array"), all = M0(id, policy, "provisions");
+  Class provision = getClass("FBSProcessResourceProvision");
+  for (long i = 0, n = all ? M0(long, all, "count") : 0; i < n; i++) {
+    id one = M1(id, all, "objectAtIndex:", long, i);
+    if (M0(BOOL, one, "isResourceProvision"))
+      one = M2(id, provision, "provisionWithResourceType:timeInterval:", long, M0(long, one, "type"), double, kLaunchS);
+    if (one) M1(void, longer, "addObject:", id, one);
+  }
+  return M1(id, getClass("FBSProcessWatchdogPolicy"), "policyWithProvisions:", id, longer);
+}
+
+static void watchLaunch(void) {
+  id manager = M0(id, getClass("FBProcessManager"), "sharedInstance");
+  Class provision = getClass("FBSProcessResourceProvision"), policy = getClass("FBSProcessWatchdogPolicy");
+  if (!can(manager, "defaultWatchdogPolicy") || !can(manager, "setDefaultWatchdogPolicy:") ||
+      !can(provision, "provisionWithResourceType:timeInterval:") || !can(policy, "policyWithProvisions:"))
+    return;
+  id own = M0(id, manager, "defaultWatchdogPolicy");
+  Class cls = can(own, "watchdogPolicyForProcess:eventContext:")
+                  ? allocateClassPair(getClass("NSObject"), "IPABoardWatchdog", 0) : 0;
+  if (!cls) {
+    blog("no longer launch limit: policy %p", own);
+    return;
+  }
+  addMethod(cls, selector("watchdogPolicyForProcess:eventContext:"), (void *)watchdogPolicy, "@@:@@");
+  registerClassPair(cls);
+  g_policy = M0(id, own, "retain");
+  static id watchdog;  // kept: the manager need not retain it
+  M1(void, manager, "setDefaultWatchdogPolicy:", id, watchdog = make("IPABoardWatchdog"));
+}
+
 // Gives the app the keyboard's focus once its scene has content: backboardd's rule sends keys to
 // the app's process and the scene of that name, and the keyboard arbiter looks for the scene in
 // the same chain. Then selects that target, as ClarityBoard does. Made again when the scene's
@@ -579,7 +625,8 @@ static void updateFocus(void *arg) {
 
 // FBSceneObserver, of the app's scene.
 static void sceneContentStateDidChange(id self, SEL cmd, id scene) {
-  (void)self, (void)cmd, (void)scene;
+  (void)self, (void)cmd;
+  if (scene == g_scene && M0(long, scene, "contentState") == kContentReady) g_drew = 1;
   onMain(0, updateFocus, 0);
 }
 
@@ -704,9 +751,11 @@ static void showApp(void) {
   }
 
   dropScene();
+  g_drew = 0;
   if (!g_workspace) {
     g_workspace = M1(id, M0(id, getClass("FBSceneWorkspace"), "alloc"), "initWithIdentifier:", id, str("dev.ipa.board"));
     watchProcesses();
+    watchLaunch();
   }
   char name[64];
   format(name, sizeof name, "dev.ipa.board.app.%d", ++g_launches);
