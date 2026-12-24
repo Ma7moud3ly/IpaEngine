@@ -40,6 +40,7 @@
 #include <vector>
 
 #include "commpage.h"
+#include "crypto_check.h"
 #include "diskimage.h"
 #include "cred.h"
 #include "darwin.h"
@@ -1280,6 +1281,7 @@ static void publish_dyld(const loader::Image& dyld, bool notify_exec) {
   gpu::reset();
   loader::reset_and_map_shared_cache(loader::shared_cache_dir());
   commpage::install();
+  crypto_check::exec(resolved, argc, argv);
   loader::Image exe;
   if (int e = loader::map_executable(resolved, &exe)) {
     logf("ikernel: cannot load %s: errno %d", resolved, e);
@@ -1442,6 +1444,7 @@ void on_exit(int status) {
     if (self().pid == 1 || log_on(Log::kLoad))
       logf("ikernel: pid %d (%s) exits, status %#x", self().pid, self().path, status);
     timeline::exit(self().pid, status);
+    crypto_check::exit(status);
     if (Table::TweakDaemon* daemon =
             self().tweak_injected && self().tweak_daemon ? &g->tweak_daemons[self().tweak_daemon - 1] : nullptr) {
       // launchd starts a crashed daemon again; one that crashes with tweaks every time

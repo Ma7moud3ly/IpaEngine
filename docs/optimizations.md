@@ -176,6 +176,13 @@ These were measured on 19 December 2026. Later starts on the same phone took lon
   Android's limit is on. `IdleHelpers` ends eight helpers once they are idle: on the S23
   25 processes stay with an app open, and 28 for half a minute after an import.
 
+  iOS tests its cryptography at each start (`cc_fips_test`), and `launchd` waits for it. ikernel
+  (`kernel/crypto_check.cpp`) lets the whole test run until it has passed with this version of the
+  app, this iOS and this processor. Later starts run it with its own option `--disable`, which skips
+  the tests: 0.3 s, not 6.3, on the Huawei nova 9 SE, and 0.2 s, not 1.2, on the Poco X3 NFC. From off
+  to an app's first picture took 16.5 s on the Huawei with the whole test and 10.1 s without; 10.0 s and
+  7.1 s on the Poco (24 December 2026). A test that fails is not remembered. The result is in `/private/var/idroid/crypto-check`.
+
   One more service, `com.apple.mobilegestalt.xpc`, runs only when its saved file is missing: on the
   first start, after an iOS update and after a change of Settings > Graphics. The file tells apps
   the screen's scale, which sets the size of everything they draw. That start takes about 5 s longer

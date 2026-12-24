@@ -154,7 +154,7 @@ them.
 
 | File | Our change |
 |---|---|
-| `CMakeLists.txt` | Builds our files in `kernel/` into ikernel: `lazy`, `names`, `timeline`, `old_cpu`, `lse`, `fp16` and `stubs`. |
+| `CMakeLists.txt` | Builds our files in `kernel/` into ikernel: `lazy`, `names`, `crypto_check`, `timeline`, `old_cpu`, `lse`, `fp16` and `stubs`. |
 | `kernel/bsd.cpp` | Lazy store hooks: file opens, reads, mmap, munmap, fork; lazy names before a folder is listed. |
 | `kernel/bsd_fs.cpp` | Completes a lazy file before it is copied or renamed; lazy names before a folder is listed, counted or copied. |
 | `kernel/path.cpp`, `kernel/path.h` | A path that is not there is asked for if it is a lazy name. |
@@ -169,7 +169,7 @@ them.
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
 | `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. |
-| `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names. In app mode, inserts `ipa-back.dylib` into the app. |
+| `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names. In app mode, inserts `ipa-back.dylib` into the app. Calls `crypto_check` at exec and exit. |
 | `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. |
 | `kernel/trap.cpp` | Retries a syscall that got EFAULT on a missing cache page. |
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. |

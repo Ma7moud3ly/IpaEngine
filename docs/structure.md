@@ -70,6 +70,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 |---|---|
 | `lazy.cpp`, `lazy.h` | The lazy store's side in ikernel: finds missing parts, waits for them, maps them |
 | `names.cpp`, `names.h` | Lazy names: asks the store for files and folders not made yet |
+| `crypto_check.cpp`, `crypto_check.h` | Runs iOS's crypto self-test whole once after an update, then without its tests |
 | `timeline.cpp`, `timeline.h` | `--log time`: when each program starts and which services it talks to |
 | `loader.cpp`, `bsd.cpp`, `bsd_fs.cpp`, `bsd_sysctl.cpp`, `codesign.cpp`, `memobj.cpp`, `signals.cpp`, `trap.cpp`, `vm.cpp` (overrides) | Call `lazy.cpp` where iOS opens, reads, maps or runs a file |
 | `proc.cpp` (override) | Inserts `ipa-back.dylib` into the app |

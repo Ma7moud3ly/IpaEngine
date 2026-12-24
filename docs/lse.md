@@ -84,7 +84,7 @@ On the same Huawei, iOS 27.2.1 starts, installs apps and opens them. Touch and t
 | ExampleMVVM (UIKit) and CountriesSwiftUI | Time |
 | --- | --- |
 | First start of iOS with the first import, iOS over USB | about 4 minutes |
-| Later start, engine off, to the app's first screen | about 19 seconds (3 runs) |
+| Later start, engine off, to the app's first screen | about 10 seconds (2 runs) |
 | First opening of an app while the engine runs | about 9 seconds |
 | First opening of the keyboard | about 10 seconds |
 
@@ -98,7 +98,7 @@ Wonderous (Flutter) opens in under 5 seconds and draws correctly. In frames a se
 | Scrolling an article | 9, 8 and 8 | 32 |
 
 A Compose Multiplatform app (JetBrains' KMP App Template) works: pictures, scrolling at about 28
-frames a second at Sharp, a details page and Back. From the engine off it is on screen in about 20 seconds.
+frames a second at Sharp, a details page and Back. From the engine off it is on screen in about 10 seconds.
 Its very first opening took 63 seconds while iOS's missing files were fetched.
 
 Not tried yet: video, the camera and web views.

@@ -25,6 +25,7 @@ add_executable(ikernel
   kernel/loader.cpp
   kernel/pacga.cpp
   kernel/lazy.cpp
+  kernel/crypto_check.cpp
   kernel/fp16.cpp
   kernel/lse.cpp
   kernel/old_cpu.cpp
