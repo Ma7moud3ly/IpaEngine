@@ -217,10 +217,10 @@ them.
   - Add to home screen pins a launcher shortcut with the app's icon. It starts
     `OpenActivity`, which has no screen of its own and opens the app. An app it cannot open
     at once (iOS has to restart, or the app is gone) goes to `HomeActivity`.
-  - Uninstall stops iOS if it runs, deletes the app's bundle and data containers, and
-    writes `ls-rebuild` for ipa-board (docs/ipa-board.md). A pinned shortcut turns
-    grey; a tap on it opens IpaEngine, which says that the app is gone. It gets its
-    icon back when the app is imported again.
+  - Uninstall stops iOS if it runs, deletes the app's bundle and data containers and its
+    preferences (its extensions' too), and writes `ls-rebuild` for ipa-board
+    (docs/ipa-board.md). A pinned shortcut turns grey; a tap on it opens IpaEngine, which
+    says that the app is gone. It gets its icon back when the app is imported again.
 - `guest/installer/ipa-register.c` (`scripts/build-register.sh`): a library in `idroid-installd`.
   It registers the app just installed with Launch Services. If that fails, or the app was
   removed, every app is registered again. `/private/var/tmp/ipa-register.log` has each result
