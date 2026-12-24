@@ -51,7 +51,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `GuestFiles.java` (override) | Puts our iOS programs into the root before each boot |
 | `AppBack.java` | Android's back inside the iOS app |
 | `AskDialog.java` | iOS's permission questions as Android dialogs |
-| `LazyStore.java`, `FetchProgress.java` | Start the lazy store; show its progress |
+| `LazyStore.java`, `FetchProgress.java`, `FetchBadge.java` | Start the lazy store; show its progress |
 | `IosDownloadService.java` | Installs iOS from Apple's server |
 | `StopRuntime.java`, `BackgroundService.java` (override) | The notification and its Stop button |
 | **Device** | |
@@ -84,7 +84,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 
 | File | What it does |
 |---|---|
-| `store.go`, `progress.go` | The lazy store: fetches, writes and prefetches parts; its progress |
+| `store.go`, `ahead.go`, `progress.go` | The lazy store: fetches, writes and prefetches parts; its progress |
 | `names.go` | Lazy names: makes files and folders from the list when ikernel asks |
 | `cache.go` (override), `lazypatch.go` | Rewrite the dyld cache's code for the phone's processor, missing parts included |
 | `launchd.go` (override), `board.go` | The list of programs iOS starts; app mode's, with ipa-board |
@@ -125,6 +125,7 @@ The recipes in `slim/recipes/`:
 | File | What it lists |
 |---|---|
 | `boot.json` | What must be on the phone before anything is fetched |
+| `web.profile` | What to fetch when a web view first opens (76 MB) |
 | `app.profile` | What to prefetch for app mode, a new iOS's first start included (1.03 GB) |
 | `unused.txt` | Files and folders to leave out: Siri and others that no app used (`slim pack -skip`) |
 | `boot.profile` | What to prefetch for the Home Screen (2.17 GB) |

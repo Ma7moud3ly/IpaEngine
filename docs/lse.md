@@ -112,4 +112,5 @@ A Compose Multiplatform app (JetBrains' KMP App Template) works: pictures, scrol
 frames a second at Sharp, a details page and Back. From the engine off it is on screen in about 10 seconds.
 Its very first opening took 63 seconds while iOS's missing files were fetched.
 
-Not tried yet: video, the camera and web views.
+A web view opens (YouTube's page in Wonderous), about 15 to 30 seconds after the tap. Its video does not play yet: the
+page goes blank as playback starts. Not tried yet: video outside a web view, and the camera.

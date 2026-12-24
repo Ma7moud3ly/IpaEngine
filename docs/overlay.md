@@ -169,8 +169,8 @@ them.
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
 | `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. |
-| `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names. In app mode, inserts `ipa-back.dylib` into the app. Calls `crypto_check` at exec and exit. |
-| `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. |
+| `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names, a web view's start. In app mode, inserts `ipa-back.dylib` into the app. Calls `crypto_check` at exec and exit. |
+| `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. iOS can pause the thread that waits for it (`fetch_fault`). |
 | `kernel/trap.cpp` | Retries a syscall that got EFAULT on a missing cache page. |
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. |
 | `tools/fwprep/main.go` | Adds the `ranges` and `store` commands, and `cache -cpu-only`. |
@@ -247,9 +247,11 @@ them.
   guide. Without iOS it offers the download from Apple, with its size, and shows its progress
   (`IosDownloadService`). A build that is not a release also shows the command that installs it from a
   computer. Memory only warns, below 3 GB reported (a phone sold with 4 GB reports more).
-- `FetchProgress`: a dialog over iOS while the lazy store fetches its prefetch profile:
-  a bar, the percentage and the MB, from `files/store.progress` (`tools/fwprep/progress.go`).
-  It also says when the store cannot reach its source. It stays away while the start screen shows.
+- `FetchProgress`, `FetchBadge`: a small label at the top of iOS's screen while the lazy store
+  downloads parts of iOS, from `files/store.progress` (`tools/fwprep/progress.go`): the percentage of
+  the prefetch profile, or the MB of what iOS asks for by itself. It shows once a download has gone on
+  for 1.5 seconds or got 1 MB, leaves 3 seconds after the last piece, and lets touches through. A dialog
+  says when the store cannot reach its source. Both stay away while the start screen shows.
 - `AskDialog`: iOS's questions, such as whether an app may use the camera, as Android dialogs
   ([ipa-board](ipa-board.md#questions)).
 - `StartScreen`: what app mode shows until the app has its first picture: the app's icon and

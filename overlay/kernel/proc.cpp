@@ -1276,6 +1276,7 @@ static void publish_dyld(const loader::Image& dyld, bool notify_exec) {
   trap::end_open_exec();
   ILOG(kLoad, "exec %s: fd0 %s", resolved, fcntl(0, F_GETFD) >= 0 ? "open" : "closed");
   timeline::exec(self().pid, resolved);
+  lazy::exec(resolved);
   bsd_aio::reset();
   iosurface::reset();
   gpu::reset();
