@@ -34,6 +34,7 @@ Import an `.ipa`, tap it, and it opens like any Android app.<br>
 - [How IpaEngine works](#how-ipaengine-works)
 - [Features](#features)
 - [Requirements](#requirements)
+- [Known issues](#known-issues)
 - [Structure](#structure)
 - [Building](#building)
 - [Documentation](#documentation)
@@ -72,10 +73,10 @@ IpaEngine keeps iDroid's kernel, `ikernel`, and its GPU work, and changes what r
 | | iDroid | IpaEngine |
 | --- | --- | --- |
 | **Download** | ~11 GB | 1.5 GB, then small parts when an app first uses them |
-| **Storage** | 50 GB free | 1.2 GB with iOS installed, 1.5 GB with two apps |
+| **Storage** | 50 GB free | 1.2 GB with iOS installed, 1.5 GB with two apps, 1.8 GB with three apps and web pages |
 | **iOS on the phone** | the whole system, unpacked before the first boot | only the parts iOS has used, fetched the first time it touches them |
-| **What starts** | all of iOS | your app and the services it needs: 25 to 28 processes with an app open |
-| **Android's limit of 32 child processes** | lifted during setup | can stay on, as with the apps we tested; the home screen warns that bigger ones may close |
+| **What starts** | all of iOS | your app and the services it needs: about 30 processes with an app open, 34 with a web page |
+| **Android's limit of 32 child processes** | lifted during setup | can stay on: on the S23 Ultra nothing closed with up to 40; the home screen warns, as other phones may be stricter |
 | **Memory** | 6 GB of RAM, 8 GB recommended | 4 GB or more (4 GB is not tested yet) |
 | **Time until the app starts** (iOS stopped) | 54.7 s, after SpringBoard | 7.1 s, with ipa-board |
 | **Installing an app** (iOS running) | about a minute: iOS registers all of its apps again | 2 to 4 s: iOS registers only the new app |
@@ -133,13 +134,16 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
   import, so it is ready in seconds. If that fails, iOS registers every app, as iDroid does.
 - **Faster Flutter apps** (not in iDroid). Flutter draws in normal colour in place of wide colour, 3 to 5 times faster
   on a Poco X3 NFC ([how](docs/optimizations.md#6-faster-graphics-in-flutter-apps)).
+- **Web pages and web videos** inside apps. Their part of iOS, 76 MB, is fetched in the background when an app that
+  uses web pages opens on Wi-Fi.
+- **Quiet when idle.** With an app open and at rest, iOS uses about a tenth of one processor core on a Poco X3 NFC.
 - **Older processors** (not in iDroid). iOS needs instructions that Armv8.0 processors, such as the Snapdragon 680, do
   not have. IpaEngine does them in software, for about 1 to 2% of the processor time while an app scrolls
   ([how](docs/lse.md)). Tested on one phone, a Huawei nova 9 SE.
 - **Your iOS apps in an Android list.** Tap one to open it. Its menu pins it to the Android home screen or uninstalls
   it, data included.
 - **The engine at a glance.** The home screen shows the memory, processor, processes and storage in use, and which app is
-  running. You can close that app, or stop iOS.
+  running. You can close that app, or stop iOS. A small label over the app shows when iOS downloads files.
 - **Home-screen shortcuts** open straight into the app.
 - **Permission questions.** When an app asks for the camera or your photos, iOS's question shows as an Android dialog.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
@@ -158,6 +162,16 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 | **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. |
 | **Firmware** | iOS 27.2.1 for iPhone 14 (Apple's software, under Apple's license) |
 | **Tested on** | Poco X3 NFC (Snapdragon 732G, Android 12, Linux 4.14), Galaxy S23 Ultra (Snapdragon 8 Gen 2, Android 17) and Huawei nova 9 SE (Snapdragon 680, Android 11, Linux 4.19) |
+
+## Known issues
+
+- Web videos do not play on the Huawei nova 9 SE: the player opens, then goes blank.
+- A web page opened in an app's first half minute can stay blank while its files download. Open it again.
+- The screen is at half brightness for about 8 seconds when iOS starts.
+- iOS and its keyboard are in English only. Your app keeps its own languages.
+- Not tested yet: taking a picture with the camera, a GPS position, in-app purchases, and phones with 4 GB of RAM.
+
+Found another one? [Open an issue](https://github.com/Ma7moud3ly/IpaEngine/issues).
 
 ## Structure
 

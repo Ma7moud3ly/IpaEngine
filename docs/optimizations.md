@@ -187,7 +187,8 @@ starts there took 7.1 s from the tap to the first picture of a Compose app.
   | `locationd` | 0.65 | 0.02 to 0.04 |
 
   `locationd` then finishes its start, and answers apps that ask for the location. Its start brings five more
-  processes: 30 stay with an app open, and 34 with a web page.
+  processes: 30 stay with an app open, 34 with a web page, and up to 40 while a web video plays. With Android's
+  limit of 32 on, the S23 closed none of them, also not in three minutes in the background.
 
   iOS tests its cryptography at each start (`cc_fips_test`), and `launchd` waits for it. ikernel
   (`kernel/crypto_check.cpp`) lets the whole test run until it has passed with this version of the
@@ -296,7 +297,7 @@ seconds after iOS starts are slower and do not count.
 
 ## What is next
 
-1. Check a camera picture, video and web pages, and count their processes with Android's limit on.
+1. Check a camera picture, and web pages with Android's limit on on phones other than the S23.
 2. Fewer processes while the keyboard is open: 34 were counted just after it opened.
 3. Test a phone with 4 GB of RAM.
 4. Newer GPU translation (`metal2vulkan`).

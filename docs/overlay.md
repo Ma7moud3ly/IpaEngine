@@ -98,8 +98,20 @@ git push origin v0.1.0
 ```
 
 It runs the tests, builds the APK, checks its version and signing certificate, and publishes it as
-`IpaEngine-v0.1.0.apk`, with the commits since the last release as notes. The notes can be edited
-on GitHub afterwards. Last, it checks that the app will find the release.
+`IpaEngine-v0.1.0.apk`. Last, it checks that the app will find the release.
+
+### Release notes
+
+Write a release's notes in `docs/releases/TAG.md`, such as `docs/releases/v0.1.0.md`, before the tag:
+
+- The release takes its notes from that file, and so do its pre-releases (`v0.1.0-rc1`). Without the
+  file, the notes are the commits since the last release.
+- A change to the file on `main` updates the release on GitHub (`.github/workflows/notes.yml`).
+  Notes edited on GitHub are replaced by the file's then.
+- The app's update dialog shows the notes as plain text: headings and lists stay readable, tables do
+  not. It shows only the part before a line `---`.
+
+### Pre-releases
 
 A tag with a `-`, such as `v0.1.0-rc1`, makes a pre-release, which the app does not offer. A phone
 with `0.1.0-rc1` is not offered `0.1.0` either: install it by hand.

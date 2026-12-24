@@ -10,7 +10,7 @@ overlay/           IpaEngine's files, at the paths they have in iDroid
 tools/             building, making a slim iOS, measuring
 docs/              these documents
 overlay.lock       the iDroid files overlay/ replaces, and the version each was made from
-.github/           the workflow that builds pull requests and publishes releases
+.github/           the workflows: building pull requests and releases, and updating release notes
 ```
 
 Not tracked: `artifacts/` (prebuilt parts of iDroid's APK), `prebuilt/`, `out/` (the build),
@@ -147,6 +147,7 @@ The recipes in `slim/recipes/`:
 | `ipa-board.md` | The system app in SpringBoard's place |
 | `lse.md` | Older processors (Armv8.0): iOS's atomic and half-precision instructions in software |
 | `fast-launch.md` | The plan for faster starts, and what is done of it |
+| `releases/` | Each release's notes, which GitHub publishes with it |
 | `images/` | The logo and the README's screenshots |
 
 ## Where to change what
