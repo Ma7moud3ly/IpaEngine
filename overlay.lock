@@ -49,5 +49,3 @@ kernel/path.cpp	8025ae31f94096b933b7da7fd5e15fe50263a146
 kernel/path.h	0a5b8c13020d1dfefe20d3fc1f15820e43be87b4
 kernel/darwin.cpp	0dba798d3e54d2fb23d73941780952600447e7e7
 kernel/isa_compat.cpp	b1ba3546b517a9ff6b9a893605dfefef9af24421
-kernel/isa_compat.h	29bfbc952423b2ee9c6d217255931d34294518ef
-kernel/loader.h	92ddad34d791c5cd1545f190782654689d3d1fb8

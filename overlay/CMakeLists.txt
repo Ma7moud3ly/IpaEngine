@@ -27,6 +27,7 @@ add_executable(ikernel
   kernel/lazy.cpp
   kernel/fp16.cpp
   kernel/lse.cpp
+  kernel/old_cpu.cpp
   kernel/stubs.cpp
   kernel/names.cpp
   kernel/timeline.cpp

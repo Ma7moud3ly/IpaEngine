@@ -154,7 +154,7 @@ them.
 
 | File | Our change |
 |---|---|
-| `CMakeLists.txt` | Builds `kernel/lazy.cpp`, `kernel/names.cpp` and `kernel/timeline.cpp` into ikernel. |
+| `CMakeLists.txt` | Builds our files in `kernel/` into ikernel: `lazy`, `names`, `timeline`, `old_cpu`, `lse`, `fp16` and `stubs`. |
 | `kernel/bsd.cpp` | Lazy store hooks: file opens, reads, mmap, munmap, fork; lazy names before a folder is listed. |
 | `kernel/bsd_fs.cpp` | Completes a lazy file before it is copied or renamed; lazy names before a folder is listed, counted or copied. |
 | `kernel/path.cpp`, `kernel/path.h` | A path that is not there is asked for if it is a lazy name. |
@@ -165,7 +165,7 @@ them.
 | `kernel/iokit.cpp` | Timeline: records the first frame shown. |
 | `kernel/ipc.cpp` | Timeline: records who sends messages to whom. |
 | `kernel/loader.cpp` | Lazy store: maps executables and the dyld cache in pieces; fetches the cache pages it reads and patches before the fault handler is set. |
-| `kernel/isa_compat.{h,cpp}`, `kernel/loader.h` | Atomic and half-precision instructions on processors without LSE and FP16 ([lse.md](lse.md)). |
+| `kernel/isa_compat.cpp` | Calls `old_cpu` for the atomic and half-precision instructions of processors without LSE and FP16 ([lse.md](lse.md)). |
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
 | `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. |

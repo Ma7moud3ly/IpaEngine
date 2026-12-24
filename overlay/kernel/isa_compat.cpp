@@ -19,15 +19,15 @@
 #include "loader.h"
 #include "lock.h"
 #include "log.h"
+#include "old_cpu.h"
 #include "pacga.h"
 #include "plain_forms.h"
-#include "stubs.h"
 #include "vm.h"
 
 namespace idroid::isa_compat {
 namespace {
 
-bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc, g_sha3, g_stubs;
+bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc, g_sha3;
 std::atomic<bool> g_cntpct{false};
 bool g_pacga_stubs = true;
 bool g_soft_pacga = false;
@@ -278,17 +278,6 @@ bool sha3(mcontext_t& m, uint32_t insn) {
 
 }  // namespace
 
-// An instruction of FEAT_LSE, FEAT_FP16, FEAT_RDM or FEAT_DotProd: on in its stub. In the shared cache and
-// in an image's sections of instructions its site becomes a branch there, so that this trap is its last.
-static bool enter_stub(mcontext_t& m, uint32_t insn) {
-  Hold hold(g_ranges_lock);
-  const uint64_t to = loader::enter_stub(m.pc, insn, g_ranges.contains(m.pc));
-  if (!to) return false;
-  m.pc = to;
-  return true;
-}
-
-bool needs_stubs() { return g_stubs; }
 bool emulates_address_pac() { return g_address_pac; }
 bool emulates_generic_pac() { return g_generic_pac; }
 const uint64_t* generic_key() { return g_generic_key.data(); }
@@ -303,17 +292,13 @@ void init() {
   g_generic_pac = !(hwcap & HWCAP_PACG);
   g_rcpc = !(hwcap & HWCAP_LRCPC);
   g_sha3 = !(hwcap & HWCAP_SHA3);
-  constexpr unsigned long kStubbed = HWCAP_ATOMICS | HWCAP_FPHP | HWCAP_ASIMDHP | HWCAP_ASIMDRDM | HWCAP_ASIMDDP;
-  g_stubs = (hwcap & kStubbed) != kStubbed;
   // (also where the processor has PACGA: the shared cache may ask for it all the same, see emulate())
   if (getrandom(g_generic_key.data(), sizeof g_generic_key, 0) != sizeof g_generic_key)
     fatal("cannot initialize software PACGA key");
-  if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc || g_sha3 || g_stubs)
-    ILOG(kLoad, "software ARM64 instructions:%s%s%s%s%s%s%s%s%s", g_jscvt ? " JSCVT" : "",
+  if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc || g_sha3)
+    ILOG(kLoad, "software ARM64 instructions:%s%s%s%s%s", g_jscvt ? " JSCVT" : "",
          g_address_pac ? " address PAuth" : "", g_generic_pac ? " PACGA" : "",
-         g_rcpc ? " RCpc" : "", g_sha3 ? " SHA3" : "", !(hwcap & HWCAP_ATOMICS) ? " LSE" : "",
-         !(hwcap & HWCAP_FPHP) || !(hwcap & HWCAP_ASIMDHP) ? " FP16" : "", !(hwcap & HWCAP_ASIMDRDM) ? " RDM" : "",
-         !(hwcap & HWCAP_ASIMDDP) ? " DotProd" : "");
+         g_rcpc ? " RCpc" : "", g_sha3 ? " SHA3" : "");
 }
 
 // The host lets a guest read these counters only where its kernel enables them at EL0 (CNTKCTL_EL1),
@@ -348,11 +333,7 @@ void forget(uint64_t addr, uint64_t len) {
   g_ranges.forget(addr, addr + len);
 }
 
-// (the locks may be another thread's, not here)
-void reset_after_fork() {
-  new (&g_ranges_lock) Lock();
-  loader::reset_code_lock();
-}
+void reset_after_fork() { new (&g_ranges_lock) Lock(); loader::reset_code_lock(); }  // (the lock may be another thread's, not here)
 
 void forget_all() {
   reset_after_fork();
@@ -388,10 +369,9 @@ bool emulate(ucontext_t* uc) {
   }
   // Another thread may have rewritten a shared-cache PACGA or SoftPacga UDF to its stub after this thread trapped.
   if (pacga_stubs() && loader::is_pacga_branch(m.pc, insn)) return true;
-  if (g_stubs) {
-    if (stubs::known(insn)) return enter_stub(m, insn);
-    // Another thread may have rewritten the site after this one trapped.
-    if (loader::is_stubbed(m.pc, insn)) return true;
+  if (old_cpu::needed()) {
+    Hold hold(g_ranges_lock);
+    if (old_cpu::emulate(m, insn, g_ranges.contains(m.pc))) return true;
   }
   if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3) return false;
   if (plain_forms::plain_form(insn, lacks()) && rewrite_page(m.pc)) return true;

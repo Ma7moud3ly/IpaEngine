@@ -25,12 +25,26 @@ Counts are for iOS 27.2.1's shared cache:
 3. It rewrites the instruction to a branch into the stub. Later runs take no signal. A few, such as
    `FMOV W0, H0`, become one plain instruction and need no stub.
 
-- **Where the stubs are** (`kernel/stubs.cpp`, `kernel/loader.cpp`): 1.5 MiB in the gap after each part
+- **Where the stubs are** (`kernel/stubs.cpp`, `kernel/old_cpu_loader.inc`): 1.5 MiB in the gap after each part
   of the shared cache, after PACGA's; for programs and frameworks outside the cache, 64 KiB near them,
   made when needed.
 - **Fork and exec:** a child inherits the stubs. They stay with the shared cache over an exec.
 - **corecrypto** checks its own code, so its 3 atomic sites are not rewritten: they trap each time and
   continue in their stubs.
+
+## Files
+
+iDroid's files only call this code:
+
+| File | What it has |
+| --- | --- |
+| `kernel/old_cpu.{h,cpp}` | whether the processor needs stubs, and what happens on a trap |
+| `kernel/old_cpu_loader.inc` | the part that needs `loader.cpp`'s own variables, which includes it |
+| `kernel/{lse,fp16,stubs}.{h,cpp}` | the stubs |
+| iDroid's `kernel/loader.cpp` | 3 lines: two includes, and `reserve_stub_regions()` after `reserve_pacga_regions()` |
+| iDroid's `kernel/isa_compat.cpp` | 7 lines: the include, the call in `emulate()`, and the resets after fork and exec |
+
+## Differences from the processor
 
 FP16 stubs differ from the processor in three ways: they do not set FP16's exception bits in FPSR,
 they treat signalling NaNs as quiet ones, and a 64-bit fixed-point number of more than 53 digits may
