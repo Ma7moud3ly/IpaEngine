@@ -165,6 +165,7 @@ them.
 | `kernel/iokit.cpp` | Timeline: records the first frame shown. |
 | `kernel/ipc.cpp` | Timeline: records who sends messages to whom. |
 | `kernel/loader.cpp` | Lazy store: maps executables and the dyld cache in pieces; fetches the cache pages it reads and patches before the fault handler is set. |
+| `kernel/isa_compat.{h,cpp}`, `kernel/loader.h` | Atomic and half-precision instructions on processors without LSE and FP16 ([lse.md](lse.md)). |
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
 | `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. |

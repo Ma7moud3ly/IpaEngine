@@ -112,13 +112,18 @@ public final class IpaSetupActivity extends Activity {
         boolean ok = true;
 
         Setup.CpuCheck cpu = Setup.checkCpu();
-        String missing = cpu.missingRequired;
+        String missing = cpu.missingRequired, emulated = cpu.emulated;
+        // ikernel does the atomic instructions in software (docs/lse.md), so far for us to try only.
+        if ("atomics".equals(missing) && developerBuild()) {
+            missing = null;
+            emulated = emulated == null ? "atomics" : "atomics, " + emulated;
+        }
         ok &= missing == null;
         if (missing != null) {
             check(R.string.device_cpu, missing.isEmpty() ? getString(R.string.device_cpu_not64)
                     : getString(R.string.device_cpu_bad, missing), ui.error);
-        } else if (cpu.emulated != null) {
-            check(R.string.device_cpu, getString(R.string.device_cpu_emulated, cpu.emulated), ui.warn);
+        } else if (emulated != null) {
+            check(R.string.device_cpu, getString(R.string.device_cpu_emulated, emulated), ui.warn);
         } else {
             check(R.string.device_cpu, getString(R.string.device_cpu_ok), ui.ok);
         }

@@ -6,6 +6,7 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <sched.h>
 #include <sys/mman.h>
 #include <sys/random.h>
 #include <sys/stat.h>
@@ -35,6 +36,7 @@
 #include "pacga.h"
 #include "path.h"
 #include "signals.h"
+#include "stubs.h"
 #include "trap.h"
 #include "vm.h"
 
@@ -73,7 +75,33 @@ pacga::Region g_pacga_regions[kMaxPacgaRegions];
 int g_npacga_regions;
 vm::Range g_pacga_keep;  // code that checks its own bytes: never rewritten
 uint64_t g_pacga_sites;
-std::atomic_flag g_pacga_lock = ATOMIC_FLAG_INIT;
+std::atomic_flag g_pacga_lock = ATOMIC_FLAG_INIT;  // held while code is rewritten
+
+// The stubs for instructions this processor lacks (kernel/stubs.h).
+bool write_stub(uint64_t addr, const void* bytes, size_t n, bool cache) {
+  return vm::write_code(addr, bytes, n, cache);
+}
+
+// Memory for stubs of an image that is not the cache's, after it or before it.
+uint64_t near_stub(uint64_t site, size_t bytes) {
+  constexpr uint64_t kStep = 0x1000000, kReach = 0x7000000;  // 16 MiB, 112 MiB
+  for (uint64_t off = 0; off <= kReach; off += kStep)
+    for (const uint64_t hint : {site + off, site - off}) {
+      if (hint < vm::kGuestLo) continue;
+      const uint64_t lo = vm::allocate(bytes, hint);
+      if (!lo) continue;
+      const uint64_t far = lo > site ? lo + bytes - site : site - lo;
+      if (far <= kReach && mmap(reinterpret_cast<void*>(lo), bytes, PROT_READ | PROT_EXEC,
+                                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != MAP_FAILED) {
+        memobj::bump_maps_gen();
+        return lo;
+      }
+      vm::mark(lo, bytes, false);
+    }
+  return 0;
+}
+
+stubs::Sites g_stub_sites({write_stub, near_stub});
 
 // The cache's main file as the guest names it: in g_cache_dir, wherever that is.
 const char* cache_guest_path() {
@@ -767,6 +795,28 @@ void reserve_pacga_regions() {
   ILOG(kLoad, "pacga: %d stub regions beside %d code mappings", g_npacga_regions, g_nexec_maps);
 }
 
+// The same for the other instructions this processor lacks (kernel/stubs.h), after PACGA's in each gap.
+constexpr uint64_t kStubRegionBytes = 0x180000;  // 1.5 MiB: some 20,000 stubs
+void reserve_stub_regions() {
+  if (!isa_compat::needs_stubs()) return;
+  g_stub_sites.reset();
+  if (!g_pacga_keep.hi) g_pacga_keep = image_text(kCoreCrypto);
+  for (int i = 0; i < g_nexec_maps; ++i) {
+    uint64_t lo = vm::round_up(g_exec_maps[i].hi);
+    if (isa_compat::pacga_stubs()) lo += kPacgaRegionBytes;
+    if (lo < vm::kSharedRegionBase || lo + kStubRegionBytes > vm::kNestingStart) continue;
+    if (g_nro_ranges >= kMaxRoRanges || !vm::claim_if_free(lo, kStubRegionBytes)) continue;
+    if (mmap(reinterpret_cast<void*>(lo), kStubRegionBytes, PROT_READ | PROT_EXEC,
+             MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED ||
+        !g_stub_sites.add_cache_region(lo, lo + kStubRegionBytes)) {
+      vm::mark(lo, kStubRegionBytes, false);
+      continue;
+    }
+    g_ro_ranges[g_nro_ranges++] = {lo, lo + kStubRegionBytes};
+  }
+  ILOG(kLoad, "stubs: %d regions beside %d code mappings", g_stub_sites.regions(), g_nexec_maps);
+}
+
 }  // namespace
 
 namespace {
@@ -874,6 +924,7 @@ void map_shared_cache(const char* guest_dir) {
     }
   }
   reserve_pacga_regions();
+  reserve_stub_regions();
   if (g_cache.dynamic_offset && g_cache.dynamic_size) {
     uint64_t daddr = g_cache.base + g_cache.dynamic_offset;
     uint64_t dlen = vm::round_up(g_cache.dynamic_size);
@@ -954,6 +1005,29 @@ bool is_pacga_branch(uint64_t site, uint32_t insn) {
   for (int i = 0; i < g_nexec_maps && !code; ++i)
     code = site >= g_exec_maps[i].lo && site + 4 <= g_exec_maps[i].hi;
   return code && pacga::is_stub_branch(site, insn, g_pacga_regions, g_npacga_regions);
+}
+
+uint64_t enter_stub(uint64_t site, uint32_t insn, bool in_image) {
+  bool cache = false;
+  for (int i = 0; i < g_nexec_maps && !cache; ++i)
+    cache = site >= g_exec_maps[i].lo && site + 4 <= g_exec_maps[i].hi;
+  const bool keep = site >= g_pacga_keep.lo && site < g_pacga_keep.hi;
+  // Not at the same time as patch_pacga: both make the code writable for a moment.
+  while (g_pacga_lock.test_and_set(std::memory_order_acquire)) sched_yield();
+  const uint64_t to = g_stub_sites.enter(site, insn, cache ? !keep : in_image, cache);
+  const uint64_t sites = g_stub_sites.rewritten();
+  g_pacga_lock.clear(std::memory_order_release);
+  if (!to) logf("ikernel: stubs: no room for %#x at %#llx", insn, (unsigned long long)site);
+  else if ((sites & 1023) == 1) ILOG(kLoad, "stubs: %llu sites, %d regions", (unsigned long long)sites, g_stub_sites.regions());
+  return to;
+}
+
+bool is_stubbed(uint64_t site, uint32_t insn) { return g_stub_sites.is_ours(site, insn); }
+
+void reset_code_lock() { g_pacga_lock.clear(); }
+
+void forget_image_stubs() {
+  if (isa_compat::needs_stubs()) g_stub_sites.reset_images();
 }
 
 void reset_and_map_shared_cache(const char* guest_dir) {
