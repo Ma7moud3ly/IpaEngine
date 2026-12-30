@@ -150,7 +150,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - **Stop iOS** from the home screen or the notification when you are done, to save battery and memory.
 - **Record logs** of one app (not in iDroid). Its menu records what the app asks of iOS and what it prints, to report a
   white screen, a crash or a button that does nothing ([how](docs/logging.md)).
-- **Settings:** light or dark theme, English or Arabic, sharp or fast graphics, battery optimization, stop iOS, and share logs.
+- **Settings:** light or dark theme, English, Arabic or Brazilian Portuguese, sharp or fast graphics, battery optimization, stop iOS, and share logs.
 
 ## Requirements
 

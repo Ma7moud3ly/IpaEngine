@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="update_rate_limited">O GitHub já respondeu ao máximo de verificações por hora para esta rede (o limite é dividido entre todos que usam o mesmo endereço, como em uma VPN). Tente de novo mais tarde.</string>
+</resources>

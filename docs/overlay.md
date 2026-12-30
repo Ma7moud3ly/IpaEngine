@@ -204,6 +204,7 @@ them.
 | `app/AndroidManifest.xml` | `HomeActivity` is the launcher's entry; adds `IpaSetupActivity` and `IpaSettingsActivity`. |
 | `app/res/xml/shortcuts.xml` | The launcher's Settings shortcut opens `IpaSettingsActivity`. |
 | `app/res/drawable/ic_shortcut_settings.xml` | That shortcut's icon in IpaEngine's colors. |
+| `app/.../AppLanguage.java` | Offers Brazilian Portuguese in the settings. |
 | `app/.../IpaPayload.java` | Its plist reader is open to `IpaApps.java`; finds an app's extensions that the App Store encrypted. |
 | `app/.../InstallActivity.java` | Hands the picked or shared IPA files to `HomeActivity`. |
 | `app/.../Installer.java` | Shows `InstallDialog`; records each payload's size, stops a cancelled job, and deletes encrypted extensions before iOS gets the app. |

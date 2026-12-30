@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="panel_brightness">Brilho do iDroid</string>
+    <string name="panel_brightness_follow">Seguir o brilho do sistema</string>
+    <string name="panel_guest">Usar o brilho do iOS</string>
+    <string name="panel_guest_detail">Usa o controle da Central de Controle em vez dos ajustes acima enquanto o sistema estiver em execução. Afeta apenas esta janela.</string>
+</resources>

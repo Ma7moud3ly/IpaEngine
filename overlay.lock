@@ -7,6 +7,7 @@ app/res/drawable/ic_launcher_monochrome.xml	b14861428f4afd4bc2e9f3a5e38c5d0b6dfc
 app/res/drawable/ic_shortcut_settings.xml	30e6464f576359df78b40d6f366573eec4520180
 app/res/mipmap-anydpi-v26/ic_launcher.xml	003ac658050dce07980f4b47f6c602fc340a97ec
 CMakeLists.txt	8ea89544bc7c234f3ebf4de1b01c5d04cb0d0bd3
+app/src/dev/idroid/panel/AppLanguage.java	d01415aa46b4319043be27a34832bc9e9e51b23b
 app/src/dev/idroid/panel/BackgroundService.java	efb581bdb6782ae5a83616d76e5b7cbfea0b5e06
 app/src/dev/idroid/panel/BootAnimation.java	fee51f426b8ade0bbfa5ea45c6a84c3e7ae2075d
 app/src/dev/idroid/panel/Device.java	1399b1b136e64507831bad8111f8a3a0b5833f2b
