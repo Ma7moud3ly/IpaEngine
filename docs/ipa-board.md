@@ -49,6 +49,22 @@ answer, and the alert shows again when an app is opened.
 The dialog also goes away when iOS takes the alert back or its time is over. Only the texts and up
 to three buttons are shown: no pictures, maps or text fields.
 
+### Notifications
+
+Whether an app may send notifications is not such an alert. `usernotificationsd` passes the app's
+request to SpringBoard (`com.apple.usernotifications.usernotificationservice`), which asks and keeps
+the answer. Without SpringBoard the app gets an error, and an app that waits for an answer stays on
+that screen. So `ipa-back.dylib` answers in the app's own process
+(`requestNotifications` in `guest/board/ipa-back.c`):
+
+- `requestAuthorizationWithOptions:completionHandler:` shows an alert in the app, once. Back is
+  Don't Allow. A request with the provisional option is allowed without a question.
+- `getNotificationSettingsWithCompletionHandler:` gives settings that match the answer.
+- The app's own defaults keep a yes. A no is kept until the app ends: there is no Settings app to
+  change it in.
+
+It is the question only. The app's notifications are not shown, and push does not work.
+
 ## Turning
 
 An app is shown in the orientations it supports. The app turns its own picture inside a scene that
