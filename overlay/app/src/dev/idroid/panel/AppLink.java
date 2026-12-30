@@ -14,8 +14,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Opens in Android the links the iOS app opens outside itself in app mode: a site's Android app or
@@ -26,7 +27,7 @@ final class AppLink {
     private static final long LOOK_MS = 200;
     private static final long MAX_BYTES = 64 << 10;
     /** Only these: an app in iOS chooses the link, and others could reach into Android's apps. */
-    private static final Set<String> SCHEMES = Set.of("http", "https", "mailto", "tel", "sms");
+    private static final List<String> SCHEMES = Arrays.asList("http", "https", "mailto", "tel", "sms");
 
     private final Activity activity;
     private final File file;
