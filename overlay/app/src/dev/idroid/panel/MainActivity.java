@@ -212,6 +212,7 @@ public final class MainActivity extends Activity {
     /** iOS's questions, over iOS; null before onCreate got that far. */
     private AskDialog asks;
     private AppTurn turn;  // app mode only
+    private AppLink links;  // app mode only
     /** App mode's start screen; null in the other modes. */
     private StartScreen startScreen;
 
@@ -397,6 +398,7 @@ public final class MainActivity extends Activity {
         if (appMode(device)) {
             startScreen = new StartScreen(this, panel);
             turn = new AppTurn(this, panel, this::applyRequestedOrientation);
+            links = new AppLink(this);
             panel.setWholeEdgesBack(true);
         }
         if (!watch && !mac && orientationLock == null) panel.setPortraitLocked(true);  // until AppTurn says
@@ -1069,6 +1071,7 @@ public final class MainActivity extends Activity {
         resumed = true;
         if (asks != null) asks.start();
         if (turn != null) turn.start();
+        if (links != null) links.start();
         refreshPowerState();
         bluetooth.focus(hasWindowFocus() && !isInPictureInPictureMode());
         syncMacDisplay();
@@ -1101,6 +1104,7 @@ public final class MainActivity extends Activity {
         resumed = false;
         if (asks != null) asks.stop();
         if (turn != null) turn.stop();
+        if (links != null) links.stop();
         bluetooth.focus(false);
         returnKey.cancel();
         inputFocus(false);
