@@ -490,8 +490,22 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Back in app mode: a step back in the iOS app, or IpaEngine's home from its first screen. */
+    /** Two backs within this leave the iOS app, whatever it does with a back. */
+    private static final long BACK_TWICE_MS = 800;
+    private long lastBack;  // uptime of the back before, or 0
+
+    /**
+     * Back in app mode: a step back in the iOS app, or IpaEngine's home from its first screen.
+     * Twice in a row is IpaEngine's home from any screen: some apps take each back and stay.
+     */
     private void backInApp() {
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean twice = lastBack != 0 && now - lastBack < BACK_TWICE_MS;
+        lastBack = twice ? 0 : now;
+        if (twice) {
+            showHome();
+            return;
+        }
         AppBack.ask(this, answer -> {
             if (!resumed || isFinishing() || isDestroyed()) return;
             if (answer == AppBack.SWIPE) panel.backSwipe();
