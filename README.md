@@ -43,7 +43,8 @@ Import an `.ipa`, tap it, and it opens like any Android app.<br>
 ## Install
 
 1. Download the APK from [Releases](https://github.com/Ma7moud3ly/IpaEngine/releases/latest) on your Android phone and open it.
-2. Open IpaEngine and tap **Download iOS**. It gets 1.5 GB from Apple's server, so use Wi-Fi. You do this once.
+2. Open IpaEngine and tap **Download iOS**. It gets 1.5 GB from Apple's server, or 2.8 GB at full speed, so use
+   Wi-Fi. You do this once.
 3. Tap **Import IPA**, pick your `.ipa`, and tap the app to open it.
 
 No computer is needed. Check the [requirements](#requirements) first.
@@ -152,11 +153,13 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
   When it asks to send notifications, the question shows in the app.
 - **Photos and files** (not in iDroid). When an app asks for a photo or a file, Android's own picker opens.
 - **Clipboard.** Text you copy in Android can be pasted in the iOS app, and the other way round.
+- **Links** that an app opens outside itself open in Android.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
 - **Stop iOS** from the home screen or the notification when you are done, to save battery and memory.
 - **Record logs** of one app (not in iDroid). Its menu records what the app asks of iOS and what it prints, to report a
   white screen, a crash or a button that does nothing ([how](docs/logging.md)).
-- **Settings:** light or dark theme, English, Arabic or Brazilian Portuguese, sharp or fast graphics, how much of iOS is downloaded, battery optimization, stop iOS, and share logs.
+- **Settings:** light or dark theme, English, Arabic or Brazilian Portuguese, sharp or fast graphics, how much of
+  iOS is downloaded, battery optimization, stop iOS, and share logs.
 
 ## Requirements
 
@@ -177,7 +180,9 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - A web page opened in an app's first half minute can stay blank while its files download. Open it again.
 - iOS and its keyboard are in English only. Your app keeps its own languages.
 - An app's notifications are not shown, also when you allow them.
-- Not tested yet: taking a picture with the camera, a GPS position, in-app purchases, and phones with 4 GB of RAM.
+- App Store prices and in-app purchases do not work: Apple accepts them only from its own devices. An app may show this
+  as a connection error.
+- Not tested yet: taking a picture with the camera, a GPS position, and phones with 4 GB of RAM.
 
 Found another one? [Open an issue](https://github.com/Ma7moud3ly/IpaEngine/issues/new/choose).
 
