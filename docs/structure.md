@@ -63,7 +63,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `UpdateSite.java`, `UpdateCheck.java` (overrides) | Where new releases are looked for, and which one is newer |
 
 `res/` has the icons (the launcher's are overrides), the colors and the text
-(`values/strings-ipa.xml`, and Arabic in `values-ar/`). `AndroidManifest.xml` and `res/xml/shortcuts.xml` are overrides.
+(`values/strings-ipa.xml`, Arabic in `values-ar/`, and Brazilian Portuguese in `values-pt-rBR/`, iDroid's texts included). `AndroidManifest.xml` and `res/xml/shortcuts.xml` are overrides.
 `ios/index.gz` says where iOS's files are in Apple's IPSW ([lazy-store.md](lazy-store.md#installing-from-apple)).
 
 ## `overlay/kernel/`: ikernel
