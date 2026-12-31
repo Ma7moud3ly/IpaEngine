@@ -74,6 +74,7 @@ var ipaBoardJobs = map[string]bool{
 	"com.apple.videocodecd":                    true,
 	"com.apple.cameracaptured":                 true,
 	"com.apple.pasteboard.pasted":              true,
+	"com.apple.FileCoordination":               true, // an app reads the clipboard through it
 	"com.apple.iconservices.iconservicesagent": true,
 	"com.apple.contactsd":                      true,
 	"com.apple.coreservicesd":                  true,

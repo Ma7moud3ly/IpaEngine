@@ -20,6 +20,8 @@
 //
 // Where the app shows iOS's picker for photos or files, Android's opens instead (pickerAppeared).
 //
+// It gives the app the text on Android's clipboard, and Android what the app copies (takeClip, copied).
+//
 // No iOS SDK: libSystem alone, UIKit through the Objective-C runtime. All on the main queue but the
 // notification itself.
 
@@ -343,6 +345,7 @@ static void turnsChanged(id self, SEL cmd, BOOL animated) {
 
 static void answerNotifications(void);
 static void takePickers(void);
+static void shareClipboard(void);
 static void start(void *arg) {
   (void)arg;
   takePickers();
@@ -361,6 +364,7 @@ static void start(void *arg) {
   notify_register_dispatch(kAsk, &token, dispatch_get_global_queue(0, 0), ^(int t) {
     (void)t, dispatch_after_f(dispatch_time(0, 0), _dispatch_main_q, (void *)nowMs(), asked);
   });
+  shareClipboard();
 }
 
 // Links the app opens outside itself: a web page, a phone number, a mail. On an iPhone Safari, Phone
@@ -952,6 +956,72 @@ static void answerNotifications(void) {
   if (!request || !settings || !makeSettings()) return;
   setImplementation(request, requestNotifications);
   setImplementation(settings, giveSettings);
+}
+
+// The clipboard, plain text. AppClipboard.java writes Android's into kClipIn; it goes on iOS's when the
+// app is in front, and at once at kClip, which ipa-board posts. What the app copies goes into kClipOut.
+static const char kClip[] = "ma7moud3ly.ipaengine.clip";
+static const char kClipIn[] = PICK_DIR "clip-in", kClipOut[] = PICK_DIR "clip-out";
+enum { kClipMost = 100000 };  // characters; AppClipboard.java's MOST
+static id g_clip;  // the text Android's clipboard still has, retained, or 0
+
+static id clipboard(void) { return M0(id, getClass("UIPasteboard"), "generalPasteboard"); }
+
+static void takeClip(void *arg) {
+  (void)arg;
+  id app = M0(id, getClass("UIApplication"), "sharedApplication"), path = string(kClipIn);
+  if (!app || M0(long, app, "applicationState") != 0 /*active*/) return;
+  id text = ((id(*)(id, SEL, id, unsigned long, id *))msgSend)(
+      getClass("NSString"), selector("stringWithContentsOfFile:encoding:error:"), path, 4 /*UTF-8*/, 0);
+  if (!text) return;
+  removeFile(path);
+  if (!M0(long, text, "length")) return;
+  if (g_clip) M0(void, g_clip, "release");
+  g_clip = M0(id, text, "retain");
+  M1(void, clipboard(), "setString:", id, text);
+}
+
+// arg: what the app copied, retained, or 0.
+static void giveClip(void *arg) {
+  id text = arg;
+  if (!text) return;
+  long length = M0(long, text, "length");
+  if (length && length <= kClipMost && !(g_clip && M1(BOOL, text, "isEqualToString:", id, g_clip))) {
+    ((BOOL(*)(id, SEL, id, BOOL, unsigned long, id))msgSend)(
+        text, selector("writeToFile:atomically:encoding:error:"), string(kClipOut), 1, 4 /*UTF-8*/, 0);
+    if (g_clip) M0(void, g_clip, "release");
+    g_clip = 0;  // Android has the app's now
+  }
+  M0(void, text, "release");
+}
+
+// Off the main queue: the first text read in a start of iOS can take seconds.
+static void readClip(void *arg) {
+  (void)arg;
+  id text = M0(id, clipboard(), "string");
+  dispatch_after_f(dispatch_time(0, 0), _dispatch_main_q, text ? M0(id, text, "retain") : 0, giveClip);
+}
+
+static void copied(void) {
+  id app = M0(id, getClass("UIApplication"), "sharedApplication");
+  if (app && M0(long, app, "applicationState") == 0 /*active*/)
+    dispatch_after_f(dispatch_time(0, 0), dispatch_get_global_queue(0, 0), 0, readClip);
+}
+
+static void onNotification(const char *name, id block) {
+  ((id(*)(id, SEL, id, id, id, id))msgSend)(M0(id, getClass("NSNotificationCenter"), "defaultCenter"),
+                                            selector("addObserverForName:object:queue:usingBlock:"), string(name), 0, 0, block);
+}
+
+static void shareClipboard(void) {
+  if (!getClass("UIPasteboard")) return;
+  onNotification("UIPasteboardChangedNotification", (id)^(id note) { (void)note, copied(); });
+  onNotification("UIApplicationDidBecomeActiveNotification", (id)^(id note) { (void)note, takeClip(0); });
+  int token;
+  notify_register_dispatch(kClip, &token, dispatch_get_global_queue(0, 0), ^(int t) {
+    (void)t, dispatch_after_f(dispatch_time(0, 0), _dispatch_main_q, 0, takeClip);
+  });
+  takeClip(0);  // the app can be active already
 }
 
 __attribute__((constructor)) static void load(void) {

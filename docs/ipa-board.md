@@ -103,6 +103,19 @@ and the app got an error (`LSApplicationWorkspaceErrorDomain` 115).
 Only `http`, `https`, `mailto`, `tel` and `sms` links. `canOpenURL:` says yes to them. Another iOS
 app's own scheme stays iOS's, and fails as before.
 
+## Clipboard
+
+Android and the iOS app share plain text, up to 100,000 characters.
+
+- **Android to iOS:** when the app comes on the screen, `AppClipboard.java` writes Android's text to
+  `/private/var/idroid/clip-in` and the byte `C` to `app-open`. ipa-board tells the app (the notification
+  `ma7moud3ly.ipaengine.clip`), and `ipa-back.dylib` puts the text on iOS's clipboard (`takeClip`).
+- **iOS to Android:** when the app copies text, `ipa-back.dylib` writes it to `clip-out` (`copied`), and
+  `AppClipboard.java` puts it on Android's clipboard, unless that has something newer.
+
+Each file is deleted once read. The app that is open can read Android's text without iOS's paste question. Another
+app that reads it later asks first, in an Android dialog.
+
 ## Photos and files
 
 Where an app shows iOS's picker, Android's opens instead:

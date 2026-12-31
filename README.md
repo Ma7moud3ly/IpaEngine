@@ -112,7 +112,7 @@ flowchart LR
    lazy store fetches the piece (16 KB to 256 KB, small files whole), writes it into the file, and iOS goes on. Each
    part is fetched once and kept. While iOS boots, a profile recorded from real runs is fetched in the background, so
    iOS rarely waits.
-3. **Start only what is needed.** 37 of iOS's services are kept, and most of them start only when an app asks. Siri,
+3. **Start only what is needed.** 38 of iOS's services are kept, and most of them start only when an app asks. Siri,
    widgets, wallpapers and the rest are off, and helpers that have nothing to do are ended.
 4. **Open the app straight away.** `ipa-board`, a small system app of our own, takes SpringBoard's place. It gives your
    app its scene, its display and its touches, and opens it as soon as iOS is up. No Home Screen is built.
@@ -148,6 +148,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - **Permission questions.** When an app asks for the camera or your photos, iOS's question shows as an Android dialog.
   When it asks to send notifications, the question shows in the app.
 - **Photos and files** (not in iDroid). When an app asks for a photo or a file, Android's own picker opens.
+- **Clipboard.** Text you copy in Android can be pasted in the iOS app, and the other way round.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
 - **Stop iOS** from the home screen or the notification when you are done, to save battery and memory.
 - **Record logs** of one app (not in iDroid). Its menu records what the app asks of iOS and what it prints, to report a

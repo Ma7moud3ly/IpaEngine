@@ -73,6 +73,15 @@ func TestFreeSpaceJob(t *testing.T) {
 	}
 }
 
+// pasted keeps the clipboard in files, which an app opens through filecoordinationd.
+func TestClipboardJobs(t *testing.T) {
+	for _, label := range []string{"com.apple.pasteboard.pasted", "com.apple.FileCoordination"} {
+		if !ipaBoardJobs[label] {
+			t.Errorf("%s does not stay", label)
+		}
+	}
+}
+
 // MobileGestalt's daemon stays until its cache is there and is the root's iOS version's.
 func TestGestaltJob(t *testing.T) {
 	root := t.TempDir()

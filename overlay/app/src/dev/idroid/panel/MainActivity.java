@@ -213,6 +213,7 @@ public final class MainActivity extends Activity {
     private AskDialog asks;
     private AppTurn turn;  // app mode only
     private AppLink links;  // app mode only
+    private AppClipboard clipboard;  // app mode only
     private AppPicker picker;  // app mode only
     /** App mode's start screen; null in the other modes. */
     private StartScreen startScreen;
@@ -400,6 +401,7 @@ public final class MainActivity extends Activity {
             startScreen = new StartScreen(this, panel);
             turn = new AppTurn(this, panel, this::applyRequestedOrientation);
             links = new AppLink(this);
+            clipboard = new AppClipboard(this);
             picker = new AppPicker(this);
             panel.setWholeEdgesBack(true);
         }
@@ -1074,6 +1076,7 @@ public final class MainActivity extends Activity {
         if (asks != null) asks.start();
         if (turn != null) turn.start();
         if (links != null) links.start();
+        if (clipboard != null) clipboard.start();
         if (picker != null) picker.start();
         refreshPowerState();
         bluetooth.focus(hasWindowFocus() && !isInPictureInPictureMode());
@@ -1108,6 +1111,7 @@ public final class MainActivity extends Activity {
         if (asks != null) asks.stop();
         if (turn != null) turn.stop();
         if (links != null) links.stop();
+        if (clipboard != null) clipboard.stop();
         if (picker != null) picker.stop();
         bluetooth.focus(false);
         returnKey.cancel();
@@ -1141,6 +1145,7 @@ public final class MainActivity extends Activity {
         if (mic != null) mic.focus(resumed && hasFocus && !isInPictureInPictureMode());
         bluetooth.focus(resumed && hasFocus && !isInPictureInPictureMode());
         if (hasFocus) GuestClipboard.onPanelFocus(this);
+        if (hasFocus && resumed && clipboard != null) clipboard.focused();
         inputFocus(hasFocus && resumed && !isInPictureInPictureMode());
         if (hasFocus) {
             if (decor != null) decor.removeCallbacks(releaseKeysIfUnfocused);
