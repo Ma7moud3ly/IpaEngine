@@ -67,9 +67,9 @@
     <string name="engine_no_app">Nenhum app aberto</string>
     <string name="engine_stopping">Parando…</string>
     <string name="engine_memory">Memória</string>
-    <string name="engine_processor">Processador</string>
+    <string name="engine_processor">CPU</string>
     <string name="engine_processes">Processos</string>
-    <string name="engine_storage">Armazenamento</string>
+    <string name="engine_storage">Espaço</string>
     <string name="limit_title">O Android pode fechar seus apps</string>
     <string name="limit_text">O Android permite 32 processos em segundo plano. Apps maiores podem precisar de mais e acabar fechando sozinhos.</string>
     <string name="limit_fix">Corrigir</string>
