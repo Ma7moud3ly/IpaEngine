@@ -65,6 +65,10 @@ that screen. So `ipa-back.dylib` answers in the app's own process
 
 It is the question only. The app's notifications are not shown, and push does not work.
 
+iOS's own notification server (`BBServer` and `UNSUserNotificationServer`) can also run in ipa-board,
+with `usernotificationsd` as one more process:
+[pull request 12](https://github.com/Ma7moud3ly/IpaEngine/pull/12) has the code.
+
 ## Turning
 
 An app is shown in the orientations it supports. The app turns its own picture inside a scene that

@@ -112,7 +112,7 @@ flowchart LR
    lazy store fetches the piece (16 KB to 256 KB, small files whole), writes it into the file, and iOS goes on. Each
    part is fetched once and kept. While iOS boots, a profile recorded from real runs is fetched in the background, so
    iOS rarely waits.
-3. **Start only what is needed.** 36 of iOS's services are kept, and most of them start only when an app asks. Siri,
+3. **Start only what is needed.** 37 of iOS's services are kept, and most of them start only when an app asks. Siri,
    widgets, wallpapers and the rest are off, and helpers that have nothing to do are ended.
 4. **Open the app straight away.** `ipa-board`, a small system app of our own, takes SpringBoard's place. It gives your
    app its scene, its display and its touches, and opens it as soon as iOS is up. No Home Screen is built.
@@ -146,6 +146,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - **Landscape apps** open in landscape. Other apps turn with the phone, when they support it and Android's
   rotation is not locked.
 - **Permission questions.** When an app asks for the camera or your photos, iOS's question shows as an Android dialog.
+  When it asks to send notifications, the question shows in the app.
 - **Photos and files** (not in iDroid). When an app asks for a photo or a file, Android's own picker opens.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
 - **Stop iOS** from the home screen or the notification when you are done, to save battery and memory.
@@ -171,6 +172,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - Web videos do not play on the Huawei nova 9 SE: the player opens, then goes blank.
 - A web page opened in an app's first half minute can stay blank while its files download. Open it again.
 - iOS and its keyboard are in English only. Your app keeps its own languages.
+- An app's notifications are not shown, also when you allow them.
 - Not tested yet: taking a picture with the camera, a GPS position, in-app purchases, and phones with 4 GB of RAM.
 
 Found another one? [Open an issue](https://github.com/Ma7moud3ly/IpaEngine/issues/new/choose).
