@@ -146,6 +146,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - **Landscape apps** open in landscape. Other apps turn with the phone, when they support it and Android's
   rotation is not locked.
 - **Permission questions.** When an app asks for the camera or your photos, iOS's question shows as an Android dialog.
+- **Photos and files** (not in iDroid). When an app asks for a photo or a file, Android's own picker opens.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
 - **Stop iOS** from the home screen or the notification when you are done, to save battery and memory.
 - **Record logs** of one app (not in iDroid). Its menu records what the app asks of iOS and what it prints, to report a

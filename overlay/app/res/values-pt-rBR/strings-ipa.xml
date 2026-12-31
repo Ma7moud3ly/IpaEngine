@@ -97,4 +97,6 @@
     <string name="install_installed">Instalado</string>
     <string name="install_left_out">Instalado sem estas partes, que a App Store criptografou. Os recursos delas não vão funcionar:\n%1$s</string>
     <string name="install_cancel_late">O iOS já está instalando o app, então não dá mais para cancelar.</string>
+    <string name="pick_copying">Copiando o que você escolheu…</string>
+    <string name="pick_failed">Não foi possível copiar. O celular pode estar sem espaço.</string>
 </resources>

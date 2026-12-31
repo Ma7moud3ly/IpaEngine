@@ -104,4 +104,6 @@
     <string name="install_installed">تم التثبيت</string>
     <string name="install_left_out">أجزاء مشفّرة من المتجر لم تُثبَّت، لذا لن تعمل ميزاتها:\n%1$s</string>
     <string name="install_cancel_late">النظام يثبّته الآن، لذا لا يمكن الإلغاء.</string>
+    <string name="pick_copying">جارٍ نسخ ما اخترته…</string>
+    <string name="pick_failed">تعذّر النسخ. قد تكون مساحة الهاتف ممتلئة.</string>
 </resources>

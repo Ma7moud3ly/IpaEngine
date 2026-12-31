@@ -133,6 +133,7 @@ final class Kernel {
         HomeReady.forget(c);  // the new system says again when its Home Screen is up
         AskDialog.forget(c);
         AppTurn.forget(c);
+        AppPicker.forget(c);
         quietLogs(home);
         OrientationLockSync.forget(c);
         new InstallJobs(home).discardPreviews();

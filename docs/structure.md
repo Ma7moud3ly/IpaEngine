@@ -52,6 +52,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `GuestFiles.java` (override) | Puts our iOS programs into the root before each boot |
 | `AppBack.java` | Android's back inside the iOS app |
 | `AskDialog.java` | iOS's permission questions as Android dialogs |
+| `AppPicker.java` | Android's pickers for the photos and files an app asks for |
 | `LazyStore.java`, `FetchProgress.java`, `FetchBadge.java` | Start the lazy store; show its progress |
 | `WebParts.java` | Fetches what the number keypad uses when an app opens, and what web pages use if the app links WebKit |
 | `IosDownloadService.java` | Installs iOS from Apple's server |

@@ -116,4 +116,8 @@
     <string name="install_installed">Installed</string>
     <string name="install_left_out">Installed without these parts, which the App Store encrypted. Their features will not work:\n%1$s</string>
     <string name="install_cancel_late">iOS is already installing it, so it cannot be cancelled now.</string>
+
+    <!-- Android's picker for the iOS app (AppPicker). -->
+    <string name="pick_copying">Copying what you picked…</string>
+    <string name="pick_failed">Could not copy it. The phone may be out of space.</string>
 </resources>

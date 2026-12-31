@@ -213,6 +213,7 @@ public final class MainActivity extends Activity {
     private AskDialog asks;
     private AppTurn turn;  // app mode only
     private AppLink links;  // app mode only
+    private AppPicker picker;  // app mode only
     /** App mode's start screen; null in the other modes. */
     private StartScreen startScreen;
 
@@ -399,6 +400,7 @@ public final class MainActivity extends Activity {
             startScreen = new StartScreen(this, panel);
             turn = new AppTurn(this, panel, this::applyRequestedOrientation);
             links = new AppLink(this);
+            picker = new AppPicker(this);
             panel.setWholeEdgesBack(true);
         }
         if (!watch && !mac && orientationLock == null) panel.setPortraitLocked(true);  // until AppTurn says
@@ -1072,6 +1074,7 @@ public final class MainActivity extends Activity {
         if (asks != null) asks.start();
         if (turn != null) turn.start();
         if (links != null) links.start();
+        if (picker != null) picker.start();
         refreshPowerState();
         bluetooth.focus(hasWindowFocus() && !isInPictureInPictureMode());
         syncMacDisplay();
@@ -1105,6 +1108,7 @@ public final class MainActivity extends Activity {
         if (asks != null) asks.stop();
         if (turn != null) turn.stop();
         if (links != null) links.stop();
+        if (picker != null) picker.stop();
         bluetooth.focus(false);
         returnKey.cancel();
         inputFocus(false);
@@ -1386,6 +1390,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == BluetoothPower.ENABLE) bluetooth.enableResult(result == RESULT_OK);
         else if (request == BluetoothPairing.DISCOVERABLE) bluetooth.pairing.result(result);
+        else if (request == AppPicker.REQUEST && picker != null) picker.result(result, data);
     }
 
     /** Seeds macOS with Android's current media volume whenever the volume link connects. */

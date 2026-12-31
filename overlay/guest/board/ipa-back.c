@@ -18,6 +18,8 @@
 // It asks whether the app may send notifications (requestNotifications), as SpringBoard does on an
 // iPhone.
 //
+// Where the app shows iOS's picker for photos or files, Android's opens instead (pickerAppeared).
+//
 // No iOS SDK: libSystem alone, UIKit through the Objective-C runtime. All on the main queue but the
 // notification itself.
 
@@ -340,8 +342,10 @@ static void turnsChanged(id self, SEL cmd, BOOL animated) {
 }
 
 static void answerNotifications(void);
+static void takePickers(void);
 static void start(void *arg) {
   (void)arg;
+  takePickers();
   answerNotifications();  // for an app that loads UserNotifications as it starts
   if (!getClass("UIApplication") || !getClass("NSNotificationCenter")) return;
   observe("UIKeyboardWillShowNotification", 1);
@@ -425,6 +429,315 @@ static void takeLinks(void) {
   g_openOld = (BOOL (*)(id, SEL, id))replace("UIApplication", "openURL:", openLinkOld);
   g_open = (void (*)(id, SEL, id, id, id))replace("UIApplication", "openURL:options:completionHandler:", openLink);
   g_openInScene = (void (*)(id, SEL, id, id, id))replace("UIScene", "openURL:options:completionHandler:", openLinkInScene);
+}
+
+// Pickers. iOS's own run in other processes that are off here, over a photo library that is empty.
+// So the app's picker comes on screen as it does on an iPhone, but unseen, and Android's opens over
+// it: the request goes into kPick, and AppPicker.java, which describes these files, copies what the
+// user picks into kPickedDir and writes kPicked. The app's delegate then gets it from the app's own
+// picker, which the app closes as always.
+// Left to iOS: the camera, and a picker for folders.
+#define PICK_DIR "/private/var/idroid/"
+static const char kPick[] = PICK_DIR "pick", kPicked[] = PICK_DIR "pick-answer", kPickedDir[] = PICK_DIR "picked/";
+// Names in the app's own tmp for what was picked. A photo goes when the app starts again; a file
+// stays, as the app may keep its place.
+static const char kPhoto[] = "ipa-photo-", kFile[] = "ipa-file-";
+enum { kPickMs = 300 };
+enum { kNoPicker, kPhotos /*PHPicker*/, kImage /*UIImagePicker*/, kFiles, kSave };
+static id g_picker;  // the one that waits for Android, retained
+static int g_pickerKind;
+static long g_pickId;
+static void (*g_appeared)(id, SEL, BOOL);
+static void (*g_present)(id, SEL, id, BOOL, id);
+static BOOL (*g_delays)(id, SEL);
+static void (*g_setUpImage)(id, SEL, id);
+static void (*g_filesLoaded)(id, SEL), (*g_loaded)(id, SEL);
+static void (*g_filesAppear)(id, SEL, BOOL), (*g_appear)(id, SEL, BOOL);
+
+static id add(id text, const char *s) { return M1(id, text, "stringByAppendingString:", id, string(s)); }
+static id addNumber(id text, long n) {
+  return M1(id, text, "stringByAppendingString:", id, M0(id, M1(id, getClass("NSNumber"), "numberWithLong:", long, n), "stringValue"));
+}
+static id inPath(id dir, id name) { return M1(id, dir, "stringByAppendingPathComponent:", id, name); }
+static id files(void) { return M0(id, getClass("NSFileManager"), "defaultManager"); }
+static BOOL moveFile(const char *how, id from, id to) {
+  return ((BOOL(*)(id, SEL, id, id, id *))msgSend)(files(), selector(how), from, to, 0);
+}
+static BOOL makeDir(id path) {
+  return ((BOOL(*)(id, SEL, id, BOOL, id, id *))msgSend)(
+      files(), selector("createDirectoryAtPath:withIntermediateDirectories:attributes:error:"), path, 1, 0, 0);
+}
+static void removeFile(id path) { M2(BOOL, files(), "removeItemAtPath:error:", id, path, id *, 0); }
+static id tmpDir(void) {
+  id (*tmp)(void) = (id (*)(void))dlsym(RTLD_DEFAULT, "NSTemporaryDirectory");
+  return tmp ? tmp() : string("/private/var/tmp");
+}
+
+// A UTType of the identifier, or 0. t: an identifier or a UTType.
+static id typeOf(id t) {
+  return is(t, "UTType") ? t : getClass("UTType") ? M1(id, getClass("UTType"), "typeWithIdentifier:", id, t) : 0;
+}
+static int isOf(id type, const char *identifier) {
+  id base = type ? typeOf(string(identifier)) : 0;
+  return base && M1(BOOL, type, "conformsToType:", id, base);
+}
+
+static int wantsFolder(id types) {
+  for (long i = 0; i < count(types); i++) if (isOf(typeOf(at(types, i)), "public.folder")) return 1;
+  return 0;
+}
+
+// Android's names for the types. Only those that are the same on both sides: with any other type, all
+// files can be picked.
+static id mimeTypes(id types) {
+  static const char *const known[][2] = {{"public.image", "image/*"}, {"public.movie", "video/*"},
+                                         {"public.audio", "audio/*"}, {"com.adobe.pdf", "application/pdf"}};
+  id all = 0;
+  for (long i = 0; i < count(types); i++) {
+    id type = typeOf(at(types, i));
+    const char *mime = 0;
+    for (int k = 0; k < 4 && !mime; k++) if (isOf(type, known[k][0])) mime = known[k][1];
+    if (!mime) return string("*/*");
+    all = all ? add(add(all, " "), mime) : string(mime);
+  }
+  return all ? all : string("*/*");
+}
+
+// photos, videos or media, by a PHPickerFilter.
+static const char *photoKind(id filter) {
+  id f = getClass("PHPickerFilter");
+  if (!filter || !f) return "media";
+  static const char *const one[] = {"imagesFilter", "livePhotosFilter", "screenshotsFilter", "panoramasFilter",
+                                    "depthEffectPhotosFilter", "burstsFilter"};
+  static const char *const film[] = {"videosFilter", "slomoVideosFilter", "timelapseVideosFilter",
+                                     "screenRecordingsFilter", "cinematicVideosFilter"};
+  for (int i = 0; i < 6; i++) if (can(f, one[i]) && M1(BOOL, filter, "isEqual:", id, M0(id, f, one[i]))) return "photos";
+  for (int i = 0; i < 5; i++) if (can(f, film[i]) && M1(BOOL, filter, "isEqual:", id, M0(id, f, film[i]))) return "videos";
+  // Any of these: what apps ask for as "images".
+  id images = M0(id, f, "imagesFilter"), live = M0(id, f, "livePhotosFilter");
+  id sets[] = {M1(id, getClass("NSArray"), "arrayWithObject:", id, images),
+               M1(id, M1(id, getClass("NSArray"), "arrayWithObject:", id, images), "arrayByAddingObject:", id, live),
+               M1(id, M1(id, getClass("NSArray"), "arrayWithObject:", id, live), "arrayByAddingObject:", id, images)};
+  for (int i = 0; i < 3; i++)
+    if (M1(BOOL, filter, "isEqual:", id, M1(id, f, "anyFilterMatchingSubfilters:", id, sets[i]))) return "photos";
+  return "media";
+}
+
+static const char *imageKind(id mediaTypes) {
+  int photo = 0, film = 0;
+  for (long i = 0; i < count(mediaTypes); i++) {
+    id type = typeOf(at(mediaTypes, i));
+    if (isOf(type, "public.image") || isOf(type, "com.apple.live-photo")) photo = 1;
+    if (isOf(type, "public.audiovisual-content")) film = 1;
+  }
+  return film ? photo ? "media" : "videos" : "photos";
+}
+
+// Which picker vc is, if Android's takes its place.
+static int pickerKind(id vc) {
+  if (is(vc, "PHPickerViewController")) return kPhotos;
+  if (is(vc, "UIImagePickerController")) return M0(long, vc, "sourceType") == 1 /*the camera*/ ? kNoPicker : kImage;
+  if (!is(vc, "UIDocumentPickerViewController") || !can(vc, "_callDelegateWithSelectedURLsAndDismiss:")) return kNoPicker;
+  if (M0(unsigned long, vc, "documentPickerMode") < 2) return wantsFolder(M0(id, vc, "documentTypes")) ? kNoPicker : kFiles;
+  id urls = M0(id, vc, "uploadURLs");
+  for (long i = 0; i < count(urls); i++) {
+    BOOL folder = 0, there = M2(BOOL, files(), "fileExistsAtPath:isDirectory:", id, M0(id, at(urls, i), "path"), BOOL *, &folder);
+    if (!there || folder) return kNoPicker;
+  }
+  return count(urls) ? kSave : kNoPicker;
+}
+
+static id pickedDir(void) { return addNumber(string(kPickedDir), g_pickId); }
+
+// Copies of the files to save, where Android reads them.
+static int putToSave(id urls) {
+  for (long i = 0; i < count(urls); i++) {
+    id dir = addNumber(add(pickedDir(), "/save/"), i), from = M0(id, at(urls, i), "path");
+    if (!makeDir(dir) || !moveFile("copyItemAtPath:toPath:error:", from, inPath(dir, M0(id, from, "lastPathComponent")))) return 0;
+  }
+  return 1;
+}
+
+static void waitForAndroid(void *arg);
+// Says whether Android was asked.
+static int askAndroid(id vc, int kind) {
+  const char *what = "files";
+  long most = 1;
+  id types = 0;
+  g_pickId = nowMs();
+  if (kind == kPhotos) {
+    id c = M0(id, vc, "configuration");
+    what = photoKind(M0(id, c, "filter"));
+    most = M0(long, c, "selectionLimit");
+  } else if (kind == kImage) {
+    what = imageKind(M0(id, vc, "mediaTypes"));
+  } else if (kind == kFiles) {
+    types = mimeTypes(M0(id, vc, "documentTypes"));
+    most = !M0(BOOL, vc, "allowsMultipleSelection");
+  } else {
+    what = "save";
+    if (!putToSave(M0(id, vc, "uploadURLs"))) return 0;
+  }
+  id text = add(add(add(addNumber(string(""), g_pickId), "\n"), what), "\n");
+  text = add(addNumber(text, most), "\n");
+  if (types) text = add(M1(id, text, "stringByAppendingString:", id, types), "\n");
+  removeFile(string(kPicked));
+  if (!((BOOL(*)(id, SEL, id, BOOL, unsigned long, id))msgSend)(
+          text, selector("writeToFile:atomically:encoding:error:"), string(kPick), 1, 4 /*UTF-8*/, 0)) return 0;
+  g_picker = M0(id, vc, "retain");
+  g_pickerKind = kind;
+  dispatch_after_f(dispatch_time(0, kPickMs * 1000000L), _dispatch_main_q, (void *)g_pickId, waitForAndroid);
+  return 1;
+}
+
+// The URL gets an access of its own, as iOS's picker gives: many apps give up on a file whose
+// startAccessingSecurityScopedResource says no.
+static void giveAccess(id url, id path) {
+  char *(*issue)(const char *, const char *, unsigned) =
+      (char *(*)(const char *, const char *, unsigned))dlsym(RTLD_DEFAULT, "sandbox_extension_issue_file");
+  void (*attach)(id, id) = (void (*)(id, id))dlsym(RTLD_DEFAULT, "_CFURLAttachSecurityScopeToFileURL");
+  char *token = issue && attach ? issue("com.apple.app-sandbox.read-write", M0(const char *, path, "fileSystemRepresentation"), 0) : 0;
+  unsigned long n = 0;
+  while (token && token[n]) n++;
+  if (n) attach(url, M2(id, getClass("NSData"), "dataWithBytes:length:", const void *, token, unsigned long, n + 1));
+}
+
+// Moves what was picked into the app's tmp. NSURLs, in the user's order.
+static id takePicked(id lines) {
+  id urls = M0(id, getClass("NSMutableArray"), "array");
+  id prefix = add(addNumber(add(tmpDir(), g_pickerKind == kFiles ? kFile : kPhoto), g_pickId), "-");
+  for (long i = 1; i < count(lines); i++) {
+    id path = at(lines, i);
+    if (!M0(long, path, "length")) continue;
+    id dir = addNumber(prefix, i), to = inPath(dir, M0(id, path, "lastPathComponent"));
+    if (!makeDir(dir) || !moveFile("moveItemAtPath:toPath:error:", path, to)) continue;
+    id url = M1(id, getClass("NSURL"), "fileURLWithPath:", id, to);
+    if (g_pickerKind == kFiles) giveAccess(url, to);
+    M1(void, urls, "addObject:", id, url);
+  }
+  removeFile(pickedDir());
+  return urls;
+}
+
+static void givePhotos(id picker, id urls) {
+  id delegate = M0(id, picker, "delegate"), results = M0(id, getClass("NSMutableArray"), "array");
+  for (long i = 0; i < count(urls); i++) {
+    id url = at(urls, i), item = M1(id, M0(id, getClass("NSItemProvider"), "alloc"), "initWithContentsOfURL:", id, url);
+    if (!item) continue;
+    M1(void, item, "setSuggestedName:", id, M0(id, M0(id, url, "lastPathComponent"), "stringByDeletingPathExtension"));
+    id result = M2(id, M0(id, getClass("PHPickerResult"), "alloc"), "_initWithItemProvider:itemIdentifier:", id, item, id, 0);
+    if (result) M1(void, results, "addObject:", id, result);
+    M0(void, result, "release");
+    M0(void, item, "release");
+  }
+  if (can(delegate, "picker:didFinishPicking:")) M2(void, delegate, "picker:didFinishPicking:", id, picker, id, results);
+}
+
+static void put(id info, const char *key, id value) {
+  id *name = (id *)dlsym(RTLD_DEFAULT, key);
+  if (name && value) M2(void, info, "setObject:forKey:", id, value, id, *name);
+}
+
+static void giveImage(id picker, id urls) {
+  id delegate = M0(id, picker, "delegate"), url = count(urls) ? at(urls, 0) : 0;
+  id type = url ? M1(id, getClass("UTType"), "typeWithFilenameExtension:", id, M0(id, url, "pathExtension")) : 0;
+  id image = url && !isOf(type, "public.audiovisual-content")
+                 ? M1(id, getClass("UIImage"), "imageWithContentsOfFile:", id, M0(id, url, "path")) : 0;
+  if (image || (url && isOf(type, "public.audiovisual-content"))) {
+    id info = M0(id, getClass("NSMutableDictionary"), "dictionary");
+    put(info, "UIImagePickerControllerMediaType", string(image ? "public.image" : "public.movie"));
+    put(info, "UIImagePickerControllerOriginalImage", image);
+    if (M0(BOOL, picker, "allowsEditing")) put(info, "UIImagePickerControllerEditedImage", image);  // as it is: not cropped
+    put(info, image ? "UIImagePickerControllerImageURL" : "UIImagePickerControllerMediaURL", url);
+    if (can(delegate, "imagePickerController:didFinishPickingMediaWithInfo:")) {
+      M2(void, delegate, "imagePickerController:didFinishPickingMediaWithInfo:", id, picker, id, info);
+      return;
+    }
+  }
+  if (can(delegate, "imagePickerControllerDidCancel:")) M1(void, delegate, "imagePickerControllerDidCancel:", id, picker);
+  else M2(void, picker, "dismissViewControllerAnimated:completion:", BOOL, 0, id, 0);
+}
+
+static void giveFiles(id picker, id urls) {
+  if (count(urls)) M1(void, picker, "_callDelegateWithSelectedURLsAndDismiss:", id, urls);
+  else M0(void, picker, "_didTapCancel");
+}
+
+static int onScreen(id vc) { return M0(BOOL, vc, "isViewLoaded") && M0(id, M0(id, vc, "view"), "window"); }
+
+// arg: the number of the request it waits for.
+static void waitForAndroid(void *arg) {
+  if ((long)arg != g_pickId || !g_picker) return;
+  id text = ((id(*)(id, SEL, id, unsigned long, id *))msgSend)(
+      getClass("NSString"), selector("stringWithContentsOfFile:encoding:error:"), string(kPicked), 4 /*UTF-8*/, 0);
+  id lines = text ? M1(id, text, "componentsSeparatedByString:", id, string("\n")) : 0;
+  if (!count(lines) || M0(long, at(lines, 0), "longLongValue") != g_pickId) {
+    dispatch_after_f(dispatch_time(0, kPickMs * 1000000L), _dispatch_main_q, arg, waitForAndroid);
+    return;
+  }
+  removeFile(string(kPicked));
+  id picker = g_picker, urls = 0;
+  g_picker = 0;
+  if (g_pickerKind != kSave) urls = takePicked(lines);
+  else if (count(lines) > 1 && M0(long, at(lines, 1), "length")) urls = M0(id, picker, "uploadURLs");
+  if (!onScreen(picker)) {}  // the app has closed it meanwhile
+  else if (g_pickerKind == kPhotos) givePhotos(picker, urls);
+  else if (g_pickerKind == kImage) giveImage(picker, urls);
+  else giveFiles(picker, urls);
+  M0(void, picker, "release");
+}
+
+// -[UIViewController viewDidAppear:]. Not where the app presents a picker: some put it inside a
+// screen of their own.
+static void pickerAppeared(id self, SEL cmd, BOOL animated) {
+  g_appeared(self, cmd, animated);
+  int kind = pickerKind(self);
+  if (kind == kNoPicker) return;
+  M1(void, M0(id, self, "view"), "setAlpha:", double, 0);
+  if (g_picker && (g_picker == self || onScreen(g_picker))) return;
+  if (g_picker) M0(void, g_picker, "release");
+  g_picker = 0;
+  if (!askAndroid(self, kind)) M1(void, M0(id, self, "view"), "setAlpha:", double, 1);  // iOS's own, then
+}
+
+// -[UIViewController presentViewController:animated:completion:]: a picker comes without a sheet
+// and at once, as it is not seen.
+static void present(id self, SEL cmd, id vc, BOOL animated, id completion) {
+  if (pickerKind(vc) != kNoPicker) {
+    M1(void, vc, "setModalPresentationStyle:", long, 5 /*over the full screen*/);
+    M1(void, M0(id, vc, "view"), "setAlpha:", double, 0);
+    animated = 0;
+  }
+  g_present(self, cmd, vc, animated, completion);
+}
+
+// -[UIImagePickerController _shouldDelayPresentation], _setupControllersForCurrentSourceTypeWithCompletion:
+// It comes on screen only once the photo library's extension answers, which is not there.
+static BOOL delays(id self, SEL cmd) { return pickerKind(self) == kNoPicker && g_delays(self, cmd); }
+static void setUpImage(id self, SEL cmd, id completion) {
+  if (pickerKind(self) == kNoPicker) g_setUpImage(self, cmd, completion);
+}
+
+// -[UIDocumentPickerViewController viewDidLoad], viewWillAppear:. They set up iOS's file browser, and
+// wait seconds for its services. Without it they do what any screen's do.
+static void filesLoaded(id self, SEL cmd) { (pickerKind(self) == kNoPicker ? g_filesLoaded : g_loaded)(self, cmd); }
+static void filesAppear(id self, SEL cmd, BOOL animated) {
+  (pickerKind(self) == kNoPicker ? g_filesAppear : g_appear)(self, cmd, animated);
+}
+
+static void takePickers(void) {
+  g_present = (void (*)(id, SEL, id, BOOL, id))replace("UIViewController", "presentViewController:animated:completion:", present);
+  g_appeared = (void (*)(id, SEL, BOOL))replace("UIViewController", "viewDidAppear:", pickerAppeared);
+  g_delays = (BOOL (*)(id, SEL))replace("UIImagePickerController", "_shouldDelayPresentation", delays);
+  g_setUpImage = (void (*)(id, SEL, id))replace("UIImagePickerController", "_setupControllersForCurrentSourceTypeWithCompletion:", setUpImage);
+  id screen = getClass("UIViewController");
+  g_loaded = (void (*)(id, SEL))implementation(instanceMethod(screen, selector("viewDidLoad")));
+  g_appear = (void (*)(id, SEL, BOOL))implementation(instanceMethod(screen, selector("viewWillAppear:")));
+  g_filesLoaded = (void (*)(id, SEL))replace("UIDocumentPickerViewController", "viewDidLoad", filesLoaded);
+  g_filesAppear = (void (*)(id, SEL, BOOL))replace("UIDocumentPickerViewController", "viewWillAppear:", filesAppear);
+  id all = M2(id, files(), "contentsOfDirectoryAtPath:error:", id, tmpDir(), id *, 0);
+  for (long i = 0; i < count(all); i++)
+    if (M1(BOOL, at(all, i), "hasPrefix:", id, string(kPhoto))) removeFile(inPath(tmpDir(), at(all, i)));
 }
 
 static id (*g_infoValue)(id, SEL, id);

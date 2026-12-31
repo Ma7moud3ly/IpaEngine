@@ -99,6 +99,31 @@ and the app got an error (`LSApplicationWorkspaceErrorDomain` 115).
 Only `http`, `https`, `mailto`, `tel` and `sms` links. `canOpenURL:` says yes to them. Another iOS
 app's own scheme stays iOS's, and fails as before.
 
+## Photos and files
+
+Where an app shows iOS's picker, Android's opens instead:
+
+| The app shows | Android opens |
+|---|---|
+| `PHPickerViewController`, or `UIImagePickerController` for the library | the photo picker; before Android 13, the file picker |
+| `UIDocumentPickerViewController`, to open | the file picker |
+| `UIDocumentPickerViewController`, to save | "Save as"; for several files, the choice of a folder |
+
+1. The app's picker comes on screen unseen. `ipa-back.dylib` (`pickerAppeared`) writes a request to
+   `/private/var/idroid/pick`: a number, what is asked for, how many at most, and the types.
+2. `AppPicker.java` opens Android's picker, copies what the user picks into `picked/`, and writes
+   the paths to `pick-answer`.
+3. `ipa-back.dylib` moves the copies into the app's `tmp` and gives them to the app through the
+   picker's delegate. Closing Android's picker counts as a cancel.
+
+The app gets only what the user picks, and Android asks for no permission. Photos in `tmp` are deleted when the app
+starts again; files stay.
+
+- Image, video, audio and PDF types limit what Android shows. With any other type, all files can be picked.
+- `allowsEditing` gives the picture as it is, not cropped.
+- A picked photo has no `assetIdentifier`.
+- Left to iOS: the camera, a picker for folders, and an app's own view of the photo library, which is empty.
+
 ## Camera
 
 ipa-board puts the app into the main display's layout (`FBMainDisplayLayoutPublisher addElement:`).
