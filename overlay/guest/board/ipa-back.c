@@ -13,6 +13,9 @@
 // It also keeps Flutter's drawing in 8-bit colour (infoValue), and says in which orientations the
 // app's screen can be shown now (turnsChanged).
 //
+// It asks whether the app may send notifications (requestNotifications), as SpringBoard does on an
+// iPhone.
+//
 // No iOS SDK: libSystem alone, UIKit through the Objective-C runtime. All on the main queue but the
 // notification itself.
 
@@ -334,8 +337,10 @@ static void turnsChanged(id self, SEL cmd, BOOL animated) {
   dispatch_after_f(dispatch_time(0, 700 * 1000000L), _dispatch_main_q, 0, sayTurns);
 }
 
+static void answerNotifications(void);
 static void start(void *arg) {
   (void)arg;
+  answerNotifications();  // for an app that loads UserNotifications as it starts
   if (!getClass("UIApplication") || !getClass("NSNotificationCenter")) return;
   observe("UIKeyboardWillShowNotification", 1);
   observe("UIKeyboardWillHideNotification", 0);
@@ -369,6 +374,203 @@ static id infoValue(id self, SEL cmd, id key) {
   return M1(id, getClass("NSNumber"), "numberWithBool:", BOOL, 0);
 }
 
+// May the app send notifications? iOS's usernotificationsd passes that request to SpringBoard, which
+// asks and keeps the answer. Neither runs in app mode: the app would get an error, and one that
+// waits for an answer would stay on that screen. So these two methods of UNUserNotificationCenter
+// are answered here, with an alert in the app. The app's own defaults keep a yes; a no is kept
+// until the app ends, as there is no Settings app to change it in.
+// Notifications themselves are not shown: this is the question only.
+enum { kUnasked = 0, kDenied = 1, kAuthorized = 2, kProvisional = 3 };  // UNAuthorizationStatus
+enum { kAskAgainMs = 500, kProvisionalOption = 1 << 6 };
+static const char kAllowed[] = "ma7moud3ly.ipaengine.notifications";
+static BOOL g_denied, g_asking;
+static id g_askers;  // the requests that wait for the answer: completion blocks. Main queue
+static id g_askWindow, g_lastWindow;
+static id g_settings[4];  // one for each status
+static Class (*allocateClassPair)(Class, const char *, unsigned long);
+static void (*registerClassPair)(Class);
+static BOOL (*addMethod)(Class, SEL, void *, const char *);
+
+static id text(const char *s) { return M1(id, getClass("NSString"), "stringWithUTF8String:", const char *, s); }
+static id defaults(void) { return M0(id, getClass("NSUserDefaults"), "standardUserDefaults"); }
+
+static long notificationStatus(void) {
+  if (g_denied) return kDenied;
+  long kept = M1(long, defaults(), "integerForKey:", id, text(kAllowed));
+  return kept == kAuthorized || kept == kProvisional ? kept : kUnasked;
+}
+
+// UNNotificationSettings has no public way to make one: a subclass answers for each status.
+static long settingsStatus(id self, SEL cmd) {
+  (void)cmd;
+  for (long i = 0; i < 4; i++) if (g_settings[i] == self) return i;
+  return kUnasked;
+}
+// UNNotificationSetting: 0 not supported, 1 disabled, 2 enabled.
+static long settingsOne(id self, SEL cmd) {
+  long status = settingsStatus(self, cmd);
+  return status == kAuthorized ? 2 : status == kUnasked ? 0 : 1;
+}
+static long settingsCenter(id self, SEL cmd) {
+  return settingsStatus(self, cmd) == kProvisional ? 2 : settingsOne(self, cmd);
+}
+static long settingsStyle(id self, SEL cmd) { return settingsStatus(self, cmd) == kAuthorized; }  // a banner
+static id settingsCopy(id self, SEL cmd, void *zone) { return (void)cmd, (void)zone, M0(id, self, "retain"); }
+static BOOL settingsEqual(id self, SEL cmd, id other) { return (void)cmd, self == other; }
+
+static int makeSettings(void) {
+  Class base = getClass("UNNotificationSettings");
+  Class cls = base ? allocateClassPair(base, "IPANotificationSettings", 0) : 0;
+  if (!cls) return 0;
+  addMethod(cls, selector("authorizationStatus"), (void *)settingsStatus, "q@:");
+  addMethod(cls, selector("alertSetting"), (void *)settingsOne, "q@:");
+  addMethod(cls, selector("soundSetting"), (void *)settingsOne, "q@:");
+  addMethod(cls, selector("badgeSetting"), (void *)settingsOne, "q@:");
+  addMethod(cls, selector("lockScreenSetting"), (void *)settingsOne, "q@:");
+  addMethod(cls, selector("notificationCenterSetting"), (void *)settingsCenter, "q@:");
+  addMethod(cls, selector("alertStyle"), (void *)settingsStyle, "q@:");
+  addMethod(cls, selector("copyWithZone:"), (void *)settingsCopy, "@@:^v");
+  addMethod(cls, selector("isEqual:"), (void *)settingsEqual, "B@:@");
+  registerClassPair(cls);
+  for (int i = 0; i < 4; i++) if (!(g_settings[i] = M0(id, cls, "alloc"))) return 0;
+  return 1;
+}
+
+// The completion blocks run off the main thread, as iOS's do. block: retained by its caller.
+static void tellYes(void *block) {
+  ((void (^)(BOOL, id))block)(1, 0);
+  M0(void, block, "release");
+}
+static void tellNo(void *block) {
+  ((void (^)(BOOL, id))block)(0, 0);
+  M0(void, block, "release");
+}
+static void tellSettings(void *block) {
+  ((void (^)(id))block)(g_settings[notificationStatus()]);
+  M0(void, block, "release");
+}
+static void later(void *arg, void (*fn)(void *)) { dispatch_after_f(dispatch_time(0, 0), dispatch_get_global_queue(0, 0), arg, fn); }
+
+static void answered(BOOL yes) {
+  if (yes) M2(void, defaults(), "setInteger:forKey:", long, kAuthorized, id, text(kAllowed));
+  else g_denied = 1;
+  if (g_askWindow) {
+    M1(void, g_askWindow, "setHidden:", BOOL, 1);
+    M0(void, g_askWindow, "release");
+    if (g_lastWindow) {
+      M0(void, g_lastWindow, "makeKeyWindow");
+      M0(void, g_lastWindow, "release");
+    }
+    g_askWindow = g_lastWindow = 0;
+  }
+  g_asking = 0;
+  for (long i = 0; i < count(g_askers); i++) later(M0(id, at(g_askers, i), "retain"), yes ? tellYes : tellNo);
+  M0(void, g_askers, "removeAllObjects");
+}
+
+// The question's words in the app's language.
+static const struct { const char *language, *title, *message, *no, *yes; } kWords[] = {
+    {"en", "“%@” Would Like to Send You Notifications", "Notifications may include alerts, sounds, and icon badges.",
+     "Don’t Allow", "Allow"},
+    {"pt", "“%@” Deseja Enviar Notificações", "As notificações podem incluir alertas, sons e avisos nos ícones.",
+     "Não Permitir", "Permitir"},
+};
+
+static id appName(void) {
+  id bundle = M0(id, getClass("NSBundle"), "mainBundle");
+  id name = M1(id, bundle, "objectForInfoDictionaryKey:", id, text("CFBundleDisplayName"));
+  if (!name) name = M1(id, bundle, "objectForInfoDictionaryKey:", id, text("CFBundleName"));
+  return name ? name : text("App");
+}
+
+// Shows the alert in a window of its own, once the app is in front. arg: unused.
+static void showQuestion(void *arg) {
+  (void)arg;
+  id app = M0(id, getClass("UIApplication"), "sharedApplication"), scene = 0;
+  id scenes = app ? M0(id, M0(id, app, "connectedScenes"), "allObjects") : 0;
+  for (long i = 0; i < count(scenes) && !scene; i++)
+    if (is(at(scenes, i), "UIWindowScene") && M0(long, at(scenes, i), "activationState") == 0 /*in front*/)
+      scene = at(scenes, i);
+  if (!scene) {
+    dispatch_after_f(dispatch_time(0, kAskAgainMs * 1000000L), _dispatch_main_q, 0, showQuestion);
+    return;
+  }
+  int w = 0;
+  id languages = M0(id, M0(id, getClass("NSBundle"), "mainBundle"), "preferredLocalizations");
+  for (int i = 1; i < (int)(sizeof kWords / sizeof *kWords) && count(languages); i++)
+    if (M1(BOOL, at(languages, 0), "hasPrefix:", id, text(kWords[i].language))) w = i;
+  id title = M2(id, text(kWords[w].title), "stringByReplacingOccurrencesOfString:withString:", id, text("%@"), id, appName());
+  id alert = ((id(*)(id, SEL, id, id, long))msgSend)(
+      getClass("UIAlertController"), selector("alertControllerWithTitle:message:preferredStyle:"), title,
+      text(kWords[w].message), 1 /*an alert*/);
+  id (*action)(id, SEL, id, long, id) = (id (*)(id, SEL, id, long, id))msgSend;
+  SEL make = selector("actionWithTitle:style:handler:");
+  M1(void, alert, "addAction:", id,
+     action(getClass("UIAlertAction"), make, text(kWords[w].no), 1 /*cancel*/, (id)^(id a) { (void)a, answered(0); }));
+  M1(void, alert, "addAction:", id,
+     action(getClass("UIAlertAction"), make, text(kWords[w].yes), 0 /*default*/, (id)^(id a) { (void)a, answered(1); }));
+
+  g_lastWindow = keyWindow(app);
+  if (g_lastWindow) M0(id, g_lastWindow, "retain");
+  g_askWindow = M1(id, M0(id, getClass("UIWindow"), "alloc"), "initWithWindowScene:", id, scene);
+  id root = M0(id, getClass("UIViewController"), "new");
+  M1(void, g_askWindow, "setRootViewController:", id, root);
+  M1(void, g_askWindow, "setWindowLevel:", double, 2001);  // over the app's own alerts
+  M0(void, g_askWindow, "makeKeyAndVisible");
+  ((void (*)(id, SEL, id, BOOL, id))msgSend)(root, selector("presentViewController:animated:completion:"), alert, 1, 0);
+  M0(void, root, "release");
+}
+
+// On the main queue. block: a completion block, retained.
+static void ask(void *block) {
+  long status = notificationStatus();
+  if (status == kDenied || status == kAuthorized) {
+    later(block, status == kDenied ? tellNo : tellYes);
+    return;
+  }
+  if (!g_askers) g_askers = M0(id, getClass("NSMutableArray"), "new");
+  M1(void, g_askers, "addObject:", id, block);
+  M0(void, block, "release");
+  if (g_asking) return;
+  g_asking = 1;
+  showQuestion(0);
+}
+
+// Provisional: the app wants no question, and iOS asks none.
+static void askQuietly(void *block) {
+  long status = notificationStatus();
+  if (status == kUnasked) M2(void, defaults(), "setInteger:forKey:", long, kProvisional, id, text(kAllowed));
+  later(block, status == kDenied ? tellNo : tellYes);
+}
+
+// -[UNUserNotificationCenter requestAuthorizationWithOptions:completionHandler:]
+static void requestNotifications(id self, SEL cmd, unsigned long options, id completion) {
+  (void)self, (void)cmd;
+  id block = completion ? completion : (id)^(BOOL granted, id error) { (void)granted, (void)error; };
+  dispatch_after_f(dispatch_time(0, 0), _dispatch_main_q, M0(id, block, "copy"),
+                   options & kProvisionalOption ? askQuietly : ask);
+}
+
+// -[UNUserNotificationCenter getNotificationSettingsWithCompletionHandler:]
+static void giveSettings(id self, SEL cmd, id completion) {
+  (void)self, (void)cmd;
+  if (completion) later(M0(id, completion, "copy"), tellSettings);
+}
+
+static void answerNotifications(void) {
+  if (g_settings[0]) return;
+  allocateClassPair = (Class (*)(Class, const char *, unsigned long))dlsym(RTLD_DEFAULT, "objc_allocateClassPair");
+  registerClassPair = (void (*)(Class))dlsym(RTLD_DEFAULT, "objc_registerClassPair");
+  addMethod = (BOOL (*)(Class, SEL, void *, const char *))dlsym(RTLD_DEFAULT, "class_addMethod");
+  id center = getClass("UNUserNotificationCenter");
+  if (!center || !allocateClassPair || !registerClassPair || !addMethod) return;
+  id request = instanceMethod(center, selector("requestAuthorizationWithOptions:completionHandler:"));
+  id settings = instanceMethod(center, selector("getNotificationSettingsWithCompletionHandler:"));
+  if (!request || !settings || !makeSettings()) return;
+  setImplementation(request, requestNotifications);
+  setImplementation(settings, giveSettings);
+}
+
 __attribute__((constructor)) static void load(void) {
   getClass = (id (*)(const char *))dlsym(RTLD_DEFAULT, "objc_getClass");
   selector = (SEL (*)(const char *))dlsym(RTLD_DEFAULT, "sel_registerName");
@@ -384,5 +586,6 @@ __attribute__((constructor)) static void load(void) {
     g_infoValue = (id (*)(id, SEL, id))implementation(method);
     setImplementation(method, infoValue);
   }
+  answerNotifications();  // before the app's own code too: some ask as they start
   dispatch_after_f(dispatch_time(0, 0), _dispatch_main_q, 0, start);
 }
