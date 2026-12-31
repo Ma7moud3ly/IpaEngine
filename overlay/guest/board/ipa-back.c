@@ -959,11 +959,18 @@ static void answerNotifications(void) {
 }
 
 // The clipboard, plain text. AppClipboard.java writes Android's into kClipIn; it goes on iOS's when the
-// app is in front, and at once at kClip, which ipa-board posts. What the app copies goes into kClipOut.
+// app is in front, and at once at kClip, which ipa-board posts. What the app copies goes into kClipOut,
+// or no text for anything else. Both start with a line with the app's bundle ID.
 static const char kClip[] = "ma7moud3ly.ipaengine.clip";
 static const char kClipIn[] = PICK_DIR "clip-in", kClipOut[] = PICK_DIR "clip-out";
 enum { kClipMost = 100000 };  // characters; AppClipboard.java's MOST
 static id g_clip;  // the text Android's clipboard still has, retained, or 0
+
+// The files' first line for this app.
+static id clipLine(void) {
+  id name = M0(id, M0(id, getClass("NSBundle"), "mainBundle"), "bundleIdentifier");
+  return name ? M1(id, name, "stringByAppendingString:", id, string("\n")) : string("\n");
+}
 
 static id clipboard(void) { return M0(id, getClass("UIPasteboard"), "generalPasteboard"); }
 
@@ -973,7 +980,9 @@ static void takeClip(void *arg) {
   if (!app || M0(long, app, "applicationState") != 0 /*active*/) return;
   id text = ((id(*)(id, SEL, id, unsigned long, id *))msgSend)(
       getClass("NSString"), selector("stringWithContentsOfFile:encoding:error:"), path, 4 /*UTF-8*/, 0);
-  if (!text) return;
+  id line = clipLine();
+  if (!text || !M1(BOOL, text, "hasPrefix:", id, line)) return;  // or for the next app, while this one ends
+  text = M1(id, text, "substringFromIndex:", unsigned long, M0(unsigned long, line, "length"));
   removeFile(path);
   if (!M0(long, text, "length")) return;
   if (g_clip) M0(void, g_clip, "release");
@@ -981,14 +990,14 @@ static void takeClip(void *arg) {
   M1(void, clipboard(), "setString:", id, text);
 }
 
-// arg: what the app copied, retained, or 0.
+// arg: what the app copied, retained, empty if it is not text; or 0.
 static void giveClip(void *arg) {
   id text = arg;
   if (!text) return;
   long length = M0(long, text, "length");
-  if (length && length <= kClipMost && !(g_clip && M1(BOOL, text, "isEqualToString:", id, g_clip))) {
+  if (length <= kClipMost && !(g_clip && M1(BOOL, text, "isEqualToString:", id, g_clip))) {
     ((BOOL(*)(id, SEL, id, BOOL, unsigned long, id))msgSend)(
-        text, selector("writeToFile:atomically:encoding:error:"), string(kClipOut), 1, 4 /*UTF-8*/, 0);
+        M1(id, clipLine(), "stringByAppendingString:", id, text), selector("writeToFile:atomically:encoding:error:"), string(kClipOut), 1, 4 /*UTF-8*/, 0);
     if (g_clip) M0(void, g_clip, "release");
     g_clip = 0;  // Android has the app's now
   }
@@ -998,7 +1007,8 @@ static void giveClip(void *arg) {
 // Off the main queue: the first text read in a start of iOS can take seconds.
 static void readClip(void *arg) {
   (void)arg;
-  id text = M0(id, clipboard(), "string");
+  id board = clipboard(), text = M0(id, board, "string");
+  if (!text && !M0(BOOL, board, "hasStrings")) text = string("");
   dispatch_after_f(dispatch_time(0, 0), _dispatch_main_q, text ? M0(id, text, "retain") : 0, giveClip);
 }
 

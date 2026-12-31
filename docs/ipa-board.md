@@ -113,8 +113,10 @@ Android and the iOS app share plain text, up to 100,000 characters.
 - **iOS to Android:** when the app copies text, `ipa-back.dylib` writes it to `clip-out` (`copied`), and
   `AppClipboard.java` puts it on Android's clipboard, unless that has something newer.
 
-Each file is deleted once read. The app that is open can read Android's text without iOS's paste question. Another
-app that reads it later asks first, in an Android dialog.
+Both files start with a line with the app's bundle ID, and are deleted once read. iOS lets an app read only
+the text it put on the clipboard itself, so each app that comes on the screen gets Android's text again, and
+can paste it without iOS's paste question. After an app copies something else, such as a picture, `clip-out`
+has no text, and Android's older text stays out of iOS.
 
 ## Photos and files
 
