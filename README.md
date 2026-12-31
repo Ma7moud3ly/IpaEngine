@@ -4,7 +4,7 @@
 
 # IpaEngine
 
-**Run iOS apps on Android. One tap, one app, about 1.2 GB.**
+**Run your iOS apps on Android, even on an old phone. From 1.2 GB, no root.**
 
 Import an `.ipa`, tap it, and it opens like any Android app.<br>
 **No full iOS. No emulator. No app farm. No TestFlight.** Just the parts of iOS your app uses, running natively on your own phone.
@@ -51,8 +51,10 @@ No computer is needed. Check the [requirements](#requirements) first.
 
 ## The problem
 
-You build iOS apps, native, with Flutter, Kotlin Multiplatform or React Native, but you have no Mac or iPhone to test
-them on. IpaEngine runs your decrypted `.ipa` on an Android phone, even an old one with little storage:
+I'm a mobile developer without a Mac or an iPhone, so I built a way to test my iOS apps on a cheap Android phone.
+
+If you build iOS apps too, native or with Flutter, Kotlin Multiplatform or React Native, IpaEngine is for you.
+It runs your decrypted `.ipa` on an Android phone, even an old one with little storage:
 **no full iOS, no emulator, no app farm, no TestFlight.**
 
 [iDroid](https://github.com/tiann/iDroid) runs all of iOS on Android: great for a whole iPhone, too much for one app.
@@ -166,6 +168,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 | Requirement | Details |
 | --- | --- |
 | **Processor** | arm64: Armv8.0 or newer. Those without LSE atomics or FP16 are [new and tested on one phone](docs/lse.md). |
+| **Android** | 8.0 or newer, no root. Tested on 11, 12 and 17. |
 | **Kernel** | Linux 4.14+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (as iDroid). |
 | **Memory** | 4 GB RAM or more. Tested with 6 GB and 12 GB; 4 GB is not tested yet. |
 | **Free storage** | 3 GB for the install, or 8.5 GB at full speed, plus your apps |
@@ -240,19 +243,6 @@ it and tap **Download iOS**.
 IpaEngine is based on [iDroid](https://github.com/tiann/iDroid) by tiann and contributors, and like iDroid it is free
 software under the GNU GPL, version 3 or later ([LICENSE](LICENSE)). It is not made or endorsed by the
 iDroid project, Apple or Google.
-
-[IpaBox](https://github.com/wkbin/IpaBox) is a separate project, also based on iDroid. Since
-[v0.33.0](https://github.com/wkbin/IpaBox/releases/tag/v0.33.0) it includes these features from IpaEngine, and credits it:
-
-- the 1.5 GB download, with the rest of iOS fetched on first use (the lazy store)
-- web page files fetched in the background, and the label that shows downloads
-- `ipa-board` in SpringBoard's place, with about 36 iOS services
-- iOS's permission questions as Android dialogs
-- ending idle helpers, and leaving out Siri's speech models
-- installing an app by registering only that app (`ipa-register`)
-- Android's back gesture inside iOS apps
-- faster Flutter apps, drawn in normal colour
-- iOS's crypto self-test run in full only once
 
 The logo's Android robot is reproduced or modified from work created and shared by Google and used according to terms
 described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
