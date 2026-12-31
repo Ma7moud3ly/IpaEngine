@@ -492,6 +492,7 @@ public final class HomeActivity extends Activity {
         showRecording();
         render();  // an import may have finished meanwhile
         measure();
+        IosDownloadService.resume(this);
     }
 
     private String look() {

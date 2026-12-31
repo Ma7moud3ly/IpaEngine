@@ -17,7 +17,12 @@
     <string name="setup_ios">iOS</string>
     <string name="setup_ios_ok">Instalado</string>
     <string name="setup_ios_missing">Não instalado</string>
-    <string name="setup_ios_download_detail">O iOS é baixado do servidor da Apple: cerca de %1$s agora e pequenas partes depois, quando um app as usar pela primeira vez.</string>
+    <string name="setup_ios_download_detail">O iOS é baixado do servidor da Apple. Escolha quanto:</string>
+    <string name="setup_small">Pequeno: %1$s</string>
+    <string name="setup_small_detail">O resto vem em pequenas partes, quando um app as usar pela primeira vez.</string>
+    <string name="setup_full">Velocidade máxima: %1$s</string>
+    <string name="setup_full_detail">Menos espera nos apps. O iOS ocupa cerca de 6.6 GB. Você pode usar apps depois do primeiro 1.5 GB.</string>
+    <string name="setup_full_rest">Você já pode continuar. O resto do iOS é baixado em segundo plano.</string>
     <string name="setup_ios_download">Baixar o iOS (%1$s)</string>
     <string name="setup_ios_download_anyway">Baixar</string>
     <string name="setup_ios_resume">Continuar o download</string>
@@ -99,4 +104,14 @@
     <string name="install_cancel_late">O iOS já está instalando o app, então não dá mais para cancelar.</string>
     <string name="pick_copying">Copiando o que você escolheu…</string>
     <string name="pick_failed">Não foi possível copiar. O celular pode estar sem espaço.</string>
+    <!-- How much of iOS is downloaded (IosFull). -->
+    <string name="full_title">Arquivos do iOS</string>
+    <string name="full_small">Conforme necessário</string>
+    <string name="full_speed">Velocidade máxima</string>
+    <string name="full_done">Velocidade máxima: os arquivos principais estão neste telefone</string>
+    <string name="full_paused">Velocidade máxima: pausada</string>
+    <string name="full_waiting">Aguardando a internet…</string>
+    <string name="full_downloading">Baixando os arquivos principais do iOS</string>
+    <string name="full_confirm">Baixa os arquivos principais do iOS agora, até %1$s, para os apps esperarem menos. Eles ocupam %2$s de armazenamento. Você pode usar apps enquanto isso.</string>
+    <string name="full_no_space">Espaço livre insuficiente: são necessários %1$s.</string>
 </resources>

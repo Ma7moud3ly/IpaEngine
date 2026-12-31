@@ -12,6 +12,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -27,7 +29,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * IpaEngine's settings: theme, language, graphics, running in the background, stopping iOS,
+ * IpaEngine's settings: theme, language, graphics, how much of iOS is downloaded, running in the background, stopping iOS,
  * sharing logs, the version with a check for updates, and the licenses. iDroid's settings (SettingsActivity) stay in the app
  * for MainActivity's own links.
  */
@@ -38,6 +40,8 @@ public final class IpaSettingsActivity extends Activity {
     private LinearLayout body;
     private TextView updateDetail;  // under the version: what the check for updates found
     private boolean checking;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private TextView files;  // the iOS files row's second line
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -61,6 +65,72 @@ public final class IpaSettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         render();  // the battery setting may have changed meanwhile
+        main.postDelayed(filesUpdate, 1000);
+    }
+
+    @Override
+    protected void onPause() {
+        main.removeCallbacks(filesUpdate);
+        super.onPause();
+    }
+
+    private final Runnable filesUpdate = new Runnable() {
+        @Override
+        public void run() {
+            if (files != null) files.setText(filesDetail());
+            main.postDelayed(this, 1000);
+        }
+    };
+
+    /** What the row says: the choice, and how far its download is. */
+    private String filesDetail() {
+        int state = IosFull.state(this);
+        if (state == IosFull.DONE) return getString(R.string.full_done);
+        if (IosDownloadService.fetching()) return IosDownloadService.line(this);
+        if (state == IosFull.SMALL) return getString(R.string.full_small);
+        String why = IosDownloadService.error();
+        return getString(R.string.full_paused) + (why == null ? "" : "\n" + why);
+    }
+
+    /** As needed, or full speed: picking that one again after a pause goes on with it. */
+    private void chooseFiles() {
+        int state = IosFull.state(this);
+        if (state == IosFull.DONE) {
+            Toast.makeText(this, R.string.full_done, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels = {getString(R.string.full_small), getString(R.string.full_speed)};
+        ui.choose(getString(R.string.full_title), labels, state == IosFull.SMALL ? 0 : 1, which -> {
+            if (which == 0) {
+                IosFull.set(this, IosFull.SMALL);
+                if (IosDownloadService.fetching()) IosDownloadService.stop(this);
+                render();
+            } else if (!IosDownloadService.fetching()) {
+                confirmFull();
+            }
+        });
+    }
+
+    private void confirmFull() {
+        long free = Setup.freeStorage(this), space = IosFull.space(this);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.full_speed);
+        if (free < space) {
+            b.setMessage(getString(R.string.device_storage_low, Setup.bytes(free), Setup.bytes(space)))
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
+        boolean metered = IosFull.metered(this);
+        String size = Setup.bytes(IosFull.ADDED_SIZE);
+        String says = getString(R.string.full_confirm, size, Setup.bytes(IosFull.missing(this)));
+        if (metered) says += "\n\n" + getString(R.string.firmware_metered, size);
+        b.setMessage(says)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.setup_ios_download_anyway, (d, w) -> {
+                    IosFull.set(this, IosFull.FULL);
+                    IosDownloadService.start(this, metered);
+                    render();
+                })
+                .show();
     }
 
     private void render() {
@@ -94,6 +164,7 @@ public final class IpaSettingsActivity extends Activity {
                     Toast.makeText(this, R.string.ipa_graphics_next, Toast.LENGTH_LONG).show();
                     render();
                 }));
+        files = IosFull.offered(this) ? ui.row(g, getString(R.string.full_title), filesDetail(), v -> chooseFiles()) : null;
         boolean battery = Setup.batteryUnrestricted(this);
         ui.row(g, getString(R.string.battery_item), getString(battery ? R.string.battery_off : R.string.battery_on),
                 v -> allowBackground());

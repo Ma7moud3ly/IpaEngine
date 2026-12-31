@@ -56,7 +56,8 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `AppPicker.java` | Android's pickers for the photos and files an app asks for |
 | `LazyStore.java`, `FetchProgress.java`, `FetchBadge.java` | Start the lazy store; show its progress |
 | `WebParts.java` | Fetches what the number keypad uses when an app opens, and what web pages use if the app links WebKit |
-| `IosDownloadService.java` | Installs iOS from Apple's server |
+| `IosDownloadService.java` | Installs iOS from Apple's server; at full speed, then downloads the rest of its main files |
+| `IosFull.java` | How much of iOS is downloaded: small or full speed |
 | `StopRuntime.java`, `BackgroundService.java` (override) | The notification and its Stop button |
 | **Device** | |
 | `Device.java`, `PhoneDisplay.java`, `PanelView.java` (overrides) | iOS's screen size and picture |
@@ -92,7 +93,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 
 | File | What it does |
 |---|---|
-| `store.go`, `ahead.go`, `progress.go` | The lazy store: fetches, writes and prefetches parts; its progress |
+| `store.go`, `ahead.go`, `full.go`, `progress.go` | The lazy store: fetches, writes and prefetches parts, or all of the dyld cache; its progress |
 | `names.go` | Lazy names: makes files and folders from the list when ikernel asks |
 | `cache.go` (override), `lazypatch.go` | Rewrite the dyld cache's code for the phone's processor, missing parts included |
 | `launchd.go` (override), `board.go` | The list of programs iOS starts; app mode's, with ipa-board |

@@ -116,7 +116,7 @@ The index of iOS 27.2.1 has 259,842 folders, 2,749 links and 262,414 file names,
 
 #### Installing from Apple
 
-`IpaSetupActivity` offers the download when iOS is missing: it shows the size, and nothing is fetched before the tap. `IosDownloadService` then runs `fwprep net-install` with a notification. Pause ends it; it goes on from there the next time.
+`IpaSetupActivity` offers the download when iOS is missing: it shows the size, small or [full speed](#full-speed), and nothing is fetched before the tap. `IosDownloadService` then runs `fwprep net-install` with a notification. Pause ends it; it goes on from there the next time.
 
     fwprep net-install -root files/root -ikernel PATH [-source "ipsw [URL]"]
 
@@ -128,6 +128,23 @@ It works in `files/root.new` and prints its steps:
 4. `download`: the profile, `store.prefetch`. Then `root.new` becomes `root`.
 
 A stop in step 2 or 3 starts the root over; what was downloaded stays in `ios.ipsw` up to its limit. A stop in step 4 loses nothing, and the progress goes on from where it was (`net-install.total` keeps the whole size).
+
+### Full speed
+
+The user chooses how much of iOS is downloaded, in the setup or later in Settings > iOS files (`IosFull.java`):
+
+| | Download | iOS on the phone | |
+| --- | --- | --- | --- |
+| **Small** | 1.5 GB | 1.2 GB, and what is used | the rest on use |
+| **Full speed** | 2.8 GB | about 6.6 GB | all of the dyld cache too; other files on use |
+
+After the install, `IosDownloadService` starts the store and sends it `full\n` (`full.go`). The store fetches every hole of the dyld cache's files, in the IPSW's order, while iOS can already be used:
+
+- It answers with lines: `progress DONE TOTAL` (bytes of the download, twice a second), `wait` without a connection, and at the end `ok` or `err ERRNO`. Closing the connection pauses it.
+- iOS's own requests and the profiles (`ahead`, `soon`) go before it. It is not in `store.progress`, so the label over iOS does not show it.
+- It keeps 500 MB of the phone free, or ends with `err 28`.
+- An install with full speed keeps up to 900 MB of the IPSW (`-keep 900`) until this download is done, so no segment is downloaded twice. Turned on later, it downloads up to 2.1 GB.
+- The app pauses it on a metered network that the user did not allow, and after 5 minutes without a connection. It goes on when the app is opened again, unless the user paused it.
 
 The APK has the index and the profile in `assets/ios/`: names, sizes and places, no contents. The index is in `overlay/app/ios/index.gz` (1.6 MB): English only, without the files in `tools/slim/recipes/unused.txt`. To make it again from the full one:
 

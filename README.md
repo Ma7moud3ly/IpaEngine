@@ -126,6 +126,9 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 
 - **A small download.** Tap **Download iOS**: the app gets only the parts it needs from Apple's server, 1.5 GB, with
   progress and Pause. No computer is needed.
+- **Small or full speed.** Small downloads the rest of iOS when an app first uses it. Full speed downloads all of
+  iOS's main files in the background, 2.8 GB in total, for fewer waits in apps; iOS then takes about 6.6 GB. Change it in
+  **Settings > iOS files**.
 - **Install an `.ipa`** with **Import IPA**, or share one to the app. A dialog shows each app's progress, and
   **Cancel** stops an install that iOS has not started yet.
 - **Fast installation** (not in iDroid). A small library in the installer, `ipa-register`, registers only the app you
@@ -153,7 +156,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - **Stop iOS** from the home screen or the notification when you are done, to save battery and memory.
 - **Record logs** of one app (not in iDroid). Its menu records what the app asks of iOS and what it prints, to report a
   white screen, a crash or a button that does nothing ([how](docs/logging.md)).
-- **Settings:** light or dark theme, English, Arabic or Brazilian Portuguese, sharp or fast graphics, battery optimization, stop iOS, and share logs.
+- **Settings:** light or dark theme, English, Arabic or Brazilian Portuguese, sharp or fast graphics, how much of iOS is downloaded, battery optimization, stop iOS, and share logs.
 
 ## Requirements
 
@@ -162,7 +165,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 | **Processor** | arm64: Armv8.0 or newer. Those without LSE atomics or FP16 are [new and tested on one phone](docs/lse.md). |
 | **Kernel** | Linux 4.14+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (as iDroid). |
 | **Memory** | 4 GB RAM or more. Tested with 6 GB and 12 GB; 4 GB is not tested yet. |
-| **Free storage** | 3 GB for the install, plus your apps |
+| **Free storage** | 3 GB for the install, or 8.5 GB at full speed, plus your apps |
 | **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 610 and 618 are tested; on the 610, choose Fast in Settings > Graphics for Flutter apps. |
 | **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. An app whose extensions alone are encrypted is installed without them. |
 | **Firmware** | iOS 27.2.1 for iPhone 14 (Apple's software, under Apple's license) |

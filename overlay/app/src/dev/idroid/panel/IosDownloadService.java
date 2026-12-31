@@ -11,12 +11,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
+import android.net.LocalSocket;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.BufferedReader;
@@ -27,13 +29,16 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Installs iOS from Apple's server: fwprep net-install (docs/lazy-store.md in IpaEngine) makes
  * the root from the index in the APK and downloads what the first start needs. It runs in the
  * foreground with a notification. Stopped, it goes on from there the next time.
- * IpaSetupActivity starts it and shows its status.
+ * IpaSetupActivity starts it and shows its status. Where the user chose full speed (IosFull), it
+ * then fetches the rest of iOS's main files through the lazy store, while iOS can already be used.
  */
 public final class IosDownloadService extends Service {
     /** What the first start downloads, about (docs/lazy-store.md). */
@@ -53,12 +58,20 @@ public final class IosDownloadService extends Service {
     private static volatile long done, total;
     private static volatile long since, doneBefore = -1;  // this run's first progress: its time, and what earlier runs did
 
+    private static volatile boolean fetching;     // iOS is installed, and the rest of its main files come
+    private static volatile LocalSocket link;     // of that download: closing it stops it
+    private static volatile boolean anyNetwork;   // the user allowed a metered one, for this run
+    private static volatile long waitingSince;    // without a connection, or 0
+    /** Without a connection for this long (ms), the download ends until the app is opened again. */
+    private static final long WAIT_MS = 5 * 60_000;
+
     private final Handler main = new Handler(Looper.getMainLooper());
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifi;
 
-    // Called by the setup screen, which is in front: a plain start is allowed.
-    static void start(Context c) {
+    // Called by a screen that is in front: a plain start is allowed. `metered`: the user allowed it.
+    static void start(Context c, boolean metered) {
+        if (!running) anyNetwork = metered;
         c.startService(new Intent(c, IosDownloadService.class).setAction(START));
     }
 
@@ -66,8 +79,24 @@ public final class IosDownloadService extends Service {
         c.startService(new Intent(c, IosDownloadService.class).setAction(STOP));
     }
 
+    /** Whether iOS is being installed. */
     static boolean running() {
-        return running;
+        return running && !fetching;
+    }
+
+    /** Whether the rest of iOS's main files are being fetched, for an iOS that can be used. */
+    static boolean fetching() {
+        return running && fetching;
+    }
+
+    /** Goes on with an unfinished full speed download, if nothing speaks against it. From a screen in front. */
+    static void resume(Context c) {
+        if (running || IosFull.state(c) != IosFull.FULL || !IosFull.offered(c) || IosFull.metered(c)) return;
+        try {
+            start(c, false);
+        } catch (IllegalStateException e) {  // the screen left meanwhile
+            Log.w(TAG, "iOS download: not resumed", e);
+        }
     }
 
     /** Why the last run failed, or null. */
@@ -98,6 +127,7 @@ public final class IosDownloadService extends Service {
     /** One line on what is going on. */
     static String line(Context c) {
         int p = permille();
+        if (fetching && waitingSince != 0) return c.getString(R.string.full_waiting);
         if (p < 0) return c.getString(R.string.setup_ios_preparing);
         String s = c.getString(R.string.fetch_progress, p / 10, mb(done), mb(total));
         double elapsed = (System.nanoTime() - since) / 1e9;
@@ -118,6 +148,8 @@ public final class IosDownloadService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || STOP.equals(intent.getAction())) {
+            if (intent != null && IosFull.state(this) == IosFull.FULL && Kernel.hasFirmware(this))
+                IosFull.set(this, IosFull.PAUSED);
             end();
             if (!running) stopSelf();
             return START_NOT_STICKY;
@@ -125,6 +157,8 @@ public final class IosDownloadService extends Service {
         if (running) return START_NOT_STICKY;
         running = true;
         stopped = false;
+        fetching = false;
+        waitingSince = 0;
         error = null;
         step = "";
         done = total = 0;
@@ -143,6 +177,7 @@ public final class IosDownloadService extends Service {
         new Thread(() -> {
             try {
                 install();
+                if (!stopped && IosFull.state(this) == IosFull.FULL) full();
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "iOS download failed (files/fwprep.log)", e);
                 if (!stopped) error = String.valueOf(e.getMessage());
@@ -164,15 +199,27 @@ public final class IosDownloadService extends Service {
         stopSelf();
     }
 
-    private static void end() {
+    /** Stops what runs; the choice stays, so the full speed download goes on when the app is opened again. */
+    static void end() {
         stopped = true;
         Process p = process;
         if (p != null) p.destroyForcibly();
+        close(link);
+    }
+
+    private static void close(LocalSocket s) {
+        if (s == null) return;
+        try {
+            s.shutdownInput();  // a read waiting on it ends
+        } catch (IOException ignored) { }
+        try {
+            s.close();
+        } catch (IOException ignored) { }
     }
 
     private void finished() {
         main.removeCallbacks(update);
-        running = false;
+        running = fetching = false;
         if (wake.isHeld()) wake.release();
         if (wifi.isHeld()) wifi.release();
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -192,10 +239,13 @@ public final class IosDownloadService extends Service {
         rename(unpack(PROFILE, new File(home, "store.prefetch.new")), new File(home, "store.prefetch"));
         Files.write(new File(home, "store.source").toPath(), "ipsw\n".getBytes(StandardCharsets.UTF_8));
 
+        if (IosFull.state(this) == IosFull.DONE) IosFull.set(this, IosFull.FULL);  // of an iOS that is gone
         LazyStore.stop();  // it would hold store.sock
         String libs = getApplicationInfo().nativeLibraryDir, failure = null;
-        Process p = new ProcessBuilder(libs + "/libfwprep.so", "net-install",
-                "-root", new File(home, "root").getPath(), "-ikernel", libs + "/libikernel.so")
+        List<String> command = new ArrayList<>(Arrays.asList(libs + "/libfwprep.so", "net-install",
+                "-root", new File(home, "root").getPath(), "-ikernel", libs + "/libikernel.so"));
+        command.addAll(IosFull.keep(this));
+        Process p = new ProcessBuilder(command)
                 .directory(home)
                 .redirectError(new File(home, "fwprep.log"))
                 .start();
@@ -233,6 +283,42 @@ public final class IosDownloadService extends Service {
             throw new IOException(failure != null ? failure : "fwprep exited with " + exit);
     }
 
+    /** Fetches the rest of iOS's main files. iOS can be started and stopped meanwhile. */
+    private void full() throws IOException {
+        step = "";
+        done = total = 0;
+        doneBefore = -1;
+        fetching = true;
+        LazyStore.start(this, new File(Kernel.home(this), "root"));
+        LocalSocket s = IosFull.connect(this);
+        link = s;
+        try {
+            if (stopped) return;
+            IosFull.fetch(this, s, new IosFull.Progress() {
+                @Override
+                public void at(long now, long all) {
+                    if (doneBefore < 0) {
+                        since = System.nanoTime();
+                        doneBefore = now;
+                    }
+                    if (now > done) waitingSince = 0;
+                    total = all;
+                    done = now;
+                    step = "download";
+                }
+
+                @Override
+                public void waiting() {
+                    if (waitingSince == 0) waitingSince = SystemClock.elapsedRealtime();
+                }
+            });
+            IosFull.set(this, IosFull.DONE);
+        } finally {
+            link = null;
+            close(s);
+        }
+    }
+
     private File unpack(String asset, File to) throws IOException {
         try (InputStream in = getAssets().open(asset)) {
             Files.copy(in, to.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -248,6 +334,8 @@ public final class IosDownloadService extends Service {
         @Override
         public void run() {
             if (!running) return;
+            if (fetching && (!anyNetwork && IosFull.metered(IosDownloadService.this)
+                    || waitingSince != 0 && SystemClock.elapsedRealtime() - waitingSince > WAIT_MS)) end();
             getSystemService(NotificationManager.class).notify(NOTIFICATION, notification());
             main.postDelayed(this, 1000);
         }
@@ -256,14 +344,15 @@ public final class IosDownloadService extends Service {
     private Notification notification() {
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,
                 getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, IpaSetupActivity.class)
+        PendingIntent open = PendingIntent.getActivity(this, fetching ? 2 : 0,
+                new Intent(this, fetching ? IpaSettingsActivity.class : IpaSetupActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, IosDownloadService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         int p = permille();
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle(getString(R.string.setup_ios_downloading))
+                .setContentTitle(getString(fetching ? R.string.full_downloading : R.string.setup_ios_downloading))
                 .setContentText(line(this).replace("\n", " · "))
                 .setProgress(1000, Math.max(p, 0), p < 0)
                 .setOngoing(true)

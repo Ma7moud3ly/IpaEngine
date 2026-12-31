@@ -277,6 +277,7 @@ seconds after iOS starts are slower and do not count.
 | An app with encrypted extensions is installed without them, and a note names them | `IpaPayload`, `Installer`, `InstallDialog` |
 | What the engine uses, closing an app, Stop | `HomeActivity`, `EngineUsage`, `StopRuntime` |
 | iOS downloaded from Apple by the app, with progress and Pause | `IosDownloadService`, `IpaSetupActivity` |
+| All of iOS's main files ahead of time, small or full speed | `IosFull`, `IosDownloadService`, `full.go` |
 | iOS's permission questions as Android dialogs | `AskDialog`, `ipa-board` |
 | The camera for the app on the screen | `ipa-board` (`publishLayout`) |
 | Shortcuts that open the app directly; they turn grey after an uninstall | `OpenActivity`, `IpaApps` |

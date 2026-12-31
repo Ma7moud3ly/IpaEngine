@@ -45,7 +45,7 @@ final class StopRuntime {
         new Thread(() -> {
             BackgroundService.stop();
             Kernel.restart(app);  // the next open starts it again
-            LazyStore.stop();
+            if (!IosDownloadService.fetching()) LazyStore.stop();
             new Handler(Looper.getMainLooper()).post(() -> {
                 MainActivity.finishVisible();
                 done.run();
@@ -63,6 +63,7 @@ final class StopRuntime {
             return;
         }
         stopping = true;
+        IosDownloadService.end();
         LocationLink.stop(app);
         new Thread(() -> {
             Kernel.shutdownAll();

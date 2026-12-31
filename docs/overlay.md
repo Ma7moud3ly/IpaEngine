@@ -261,8 +261,8 @@ them.
   nothing ends. `BackgroundService` runs it while iOS runs.
 - `IpaSetupActivity`: the first-run screen. It checks the processor, kernel, memory,
   storage, whether iOS is installed, and Android's background limits, in place of iDroid's
-  guide. Without iOS it offers the download from Apple, with its size, and shows its progress
-  (`IosDownloadService`). A build that is not a release also shows the command that installs it from a
+  guide. Without iOS it offers the download from Apple, small or full speed (`IosFull`),
+  with its size, and shows its progress (`IosDownloadService`). A build that is not a release also shows the command that installs it from a
   computer. Memory only warns, below 3 GB reported (a phone sold with 4 GB reports more).
 - `FetchProgress`, `FetchBadge`: a small label at the top of iOS's screen while the lazy store
   downloads parts of iOS, from `files/store.progress` (`tools/fwprep/progress.go`): the percentage of
