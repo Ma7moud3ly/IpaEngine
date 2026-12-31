@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="phone_display">Tela</string>
+    <string name="display_next_boot">Vale na próxima inicialização do iPhone.</string>
+    <string name="phone_zoom">Tamanho da interface</string>
+    <string name="phone_quality">Qualidade da renderização</string>
+    <string name="phone_quality_no_clock">sem relógio na barra de status</string>
+    <string name="phone_pixel_perfect">Tela com pixels exatos</string>
+    <string name="phone_pixel_perfect_detail">Centraliza a tela do iPhone em 1:1, com barras pretas, quando ela cabe. Em janelas menores, reduz a imagem para caber.</string>
+    <string name="phone_points">%1$d pt de largura · menos pontos aumentam a interface</string>
+    <string name="phone_points_native">%1$d pt de largura · igual à resolução desta tela em 3×</string>
+    <string name="phone_points_auto">Automático · %1$d pt (%2$s em %3$d×, cabe na tela)</string>
+    <string name="phone_points_auto_native">Automático · %1$d pt (%2$s em %3$d×, 1:1 nativo)</string>
+    <string name="phone_points_auto_min">Automático · %1$d pt (%2$s em %3$d×, menor largura)</string>
+    <string name="phone_points_auto_fallback">Automático · %1$d pt (%2$s em %3$d×)</string>
+    <string name="phone_points_auto_cpu">Automático · %1$d pt (%2$s em 2× por CPU)</string>
+    <string name="phone_next_boot">Salvo. Para aplicar, force a parada do iDroid nas configurações de apps do Android e abra de novo. O padrão é 390 pt em 3×.</string>
+    <string name="phone_quality_auto">Automático · 2× se a Economia de bateria do Android estiver ativa ao iniciar; caso contrário, 3×</string>
+    <string name="settings_dynamic_island">Dynamic Island</string>
+    <string name="settings_dynamic_island_off">Desativada</string>
+    <string name="settings_dynamic_island_activities">Com Atividades ao Vivo</string>
+    <string name="settings_dynamic_island_always">Sempre</string>
+    <string name="settings_dynamic_island_detail">O iOS mostra a própria Dynamic Island no lugar do recorte do iPhone 14, no tamanho da interface. Com Atividades ao Vivo, ela aparece só enquanto houver uma em andamento; Sempre também mostra a cápsula em repouso, como em um iPhone. Vale na próxima inicialização do iPhone.</string>
+</resources>

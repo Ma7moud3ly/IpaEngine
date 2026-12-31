@@ -22,7 +22,8 @@ Counts are for iOS 27.2.1's shared cache:
 1. The instruction raises SIGILL, and `ikernel`'s handler gets it (`kernel/isa_compat.cpp`).
 2. The handler writes a **stub** that does the same. The stub saves the registers it needs below the
    red zone and changes only the instruction's results.
-   - LSE (`kernel/lse.cpp`): a load-exclusive/store-exclusive loop.
+   - LSE (`kernel/lse.cpp`): a load-exclusive/store-exclusive loop. After an instruction that both
+     acquires and releases, such as `SWPAL`, a `DMB ISH` keeps later loads behind its store.
    - FP16 (`kernel/fp16.cpp`): widens the numbers to single or double precision, calculates there, and
      rounds once to half. RDM and DotProd are in the same file.
 3. It rewrites the instruction to a branch into the stub. Later runs take no signal. A few, such as
@@ -62,6 +63,7 @@ They run on the phone, without iOS, and are in `overlay/tests/host/`.
 | `lsetest.cpp` | `forms` | 73,408 instructions: all kinds, sizes and orders, with registers that coincide. Results, memory, other registers, flags, stack pointer and red zone, against a model |
 | | `traps` | real instructions: one trap for each site, then the branch |
 | | `threads` | 2 processes of 8 threads on shared counters, locks and 128-bit values, and 3,000 sites that all meet at once |
+| | `order` | two threads each write a word, then read the other's: one of them sees the other's write |
 | | `speed` | the cost of one instruction |
 | `fp16test.cpp` | `forms` | 5,755 instructions of FP16, RDM and DotProd, against a model in exact arithmetic |
 | | `traps` | a compiler's FP16 code: right results, one trap for each site |
@@ -71,14 +73,14 @@ On a Huawei nova 9 SE (Snapdragon 680, Linux 4.19) all pass. Costs there:
 
 | Instruction | Time |
 | --- | --- |
-| Atomic, in its stub | 13 ns (6 ns as a plain loop) |
+| Atomic, in its stub | 16 ns (6 ns as a plain loop) |
 | FP16, one number | 1 to 7 ns |
 | FP16, 8 numbers: add, multiply | 8 ns |
 | FP16, 8 numbers: multiply and add | 22 ns (1.3 ns for 4 single-precision numbers) |
 | Any, when it traps | about 8,300 ns |
 
-On a phone that has the instructions, `forms` also holds the processor itself against the model. This
-has not been run yet.
+On a phone that has the instructions, `forms` also holds the processor itself against the model.
+`lsetest` passes on a Poco X3 NFC (Snapdragon 732G); `fp16test` has not been run on such a phone yet.
 
 ## With iOS
 

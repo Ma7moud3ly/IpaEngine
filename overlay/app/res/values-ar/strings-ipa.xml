@@ -20,7 +20,12 @@
     <string name="setup_ios">iOS</string>
     <string name="setup_ios_ok">مثبّت</string>
     <string name="setup_ios_missing">غير مثبّت</string>
-    <string name="setup_ios_download_detail">يُنزَّل iOS من خادم Apple: حوالي %1$s الآن، وأجزاء صغيرة لاحقًا عندما يستخدمها تطبيق لأول مرة.</string>
+    <string name="setup_ios_download_detail">يُنزَّل iOS من خادم Apple. اختر الحجم:</string>
+    <string name="setup_small">صغير: %1$s</string>
+    <string name="setup_small_detail">يُنزَّل الباقي على أجزاء صغيرة عندما يستخدمها تطبيق لأول مرة.</string>
+    <string name="setup_full">أقصى سرعة: %1$s</string>
+    <string name="setup_full_detail">انتظار أقل داخل التطبيقات. يشغل iOS نحو 6.6 GB. يمكنك استخدام التطبيقات بعد أول 1.5 GB.</string>
+    <string name="setup_full_rest">يمكنك المتابعة الآن. يُنزَّل باقي iOS في الخلفية.</string>
     <string name="setup_ios_download">تنزيل iOS (%1$s)</string>
     <string name="setup_ios_download_anyway">تنزيل</string>
     <string name="setup_ios_resume">متابعة التنزيل</string>
@@ -104,4 +109,16 @@
     <string name="install_installed">تم التثبيت</string>
     <string name="install_left_out">أجزاء مشفّرة من المتجر لم تُثبَّت، لذا لن تعمل ميزاتها:\n%1$s</string>
     <string name="install_cancel_late">النظام يثبّته الآن، لذا لا يمكن الإلغاء.</string>
+    <string name="pick_copying">جارٍ نسخ ما اخترته…</string>
+    <string name="pick_failed">تعذّر النسخ. قد تكون مساحة الهاتف ممتلئة.</string>
+    <!-- How much of iOS is downloaded (IosFull). -->
+    <string name="full_title">ملفات iOS</string>
+    <string name="full_small">عند الحاجة</string>
+    <string name="full_speed">أقصى سرعة</string>
+    <string name="full_done">أقصى سرعة: الملفات الرئيسية على هذا الهاتف</string>
+    <string name="full_paused">أقصى سرعة: متوقف مؤقتًا</string>
+    <string name="full_waiting">في انتظار الإنترنت…</string>
+    <string name="full_downloading">جارٍ تنزيل ملفات iOS الرئيسية</string>
+    <string name="full_confirm">ينزّل ملفات iOS الرئيسية الآن، حتى %1$s، ليقل الانتظار داخل التطبيقات. تشغل %2$s من مساحة التخزين. يمكنك استخدام التطبيقات أثناء ذلك.</string>
+    <string name="full_no_space">مساحة التخزين غير كافية: يلزم %1$s.</string>
 </resources>

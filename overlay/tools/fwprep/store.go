@@ -39,7 +39,8 @@ import (
 // there, the profile becomes store.prefetch.done.
 //
 // "ahead NAME\n" asks for the profile NAME.profile beside the root, what a kind of program uses,
-// and "soon NAME\n" for the same without haste (ahead.go).
+// and "soon NAME\n" for the same without haste (ahead.go). "full\n" asks for all of the dyld
+// cache (full.go).
 //
 // Its progress goes to store.progress beside the root (progress.go).
 //
@@ -185,6 +186,7 @@ type store struct {
 	files   map[string]*fileClaims // the ranges being fetched, by file
 
 	needing atomic.Int32 // ikernel's requests being fetched
+	needed  atomic.Int64 // when the last of them ended, in Unix milliseconds
 	waits   bool         // for a connection, rather than fail ikernel's requests
 
 	cacheMu sync.Mutex
@@ -201,6 +203,8 @@ type store struct {
 	urgent     atomic.Bool     // iOS waits for one of them
 	extra      atomic.Bool     // the profile being fetched is one of them, not the first prefetch
 	prefetchMu sync.Mutex      // held by the profile being fetched: one at a time
+	aheadWaits atomic.Int32    // profiles that wait for it, or hold it: "full" (full.go) makes way
+	fullBusy   atomic.Bool
 
 	names *names // nil without root.names.gz
 }
@@ -242,6 +246,9 @@ func (s *store) serve(c net.Conn) {
 		return
 	} else if verb == "ahead" || verb == "soon" {
 		answer(c, s.ahead(p, verb == "ahead"))
+		return
+	} else if line == "full" {
+		s.full(c)
 		return
 	}
 	f := strings.SplitN(line, " ", 4)
@@ -415,6 +422,15 @@ func (s *store) need(p string, off, n int64) error {
 
 // fill fetches the holes of p in [off, off+n), and gives how much it fetched.
 func (s *store) fill(p string, off, n int64, ahead bool) (int64, error) {
+	got, err := s.fillHoles(p, off, n, ahead)
+	s.prog.fetched.Add(got)
+	return got, err
+}
+
+// fillQuietly is fill ahead of iOS, outside the progress the app shows over it.
+func (s *store) fillQuietly(p string, off, n int64) (int64, error) { return s.fillHoles(p, off, n, true) }
+
+func (s *store) fillHoles(p string, off, n int64, ahead bool) (int64, error) {
 	f, err := os.OpenFile(p, os.O_RDWR, 0)
 	if errors.Is(err, os.ErrNotExist) && s.names != nil && s.nameRequest("name", p) == nil {
 		f, err = os.OpenFile(p, os.O_RDWR, 0)
@@ -446,7 +462,10 @@ func (s *store) fill(p string, off, n int64, ahead bool) (int64, error) {
 	fc, cs := s.claimHoles(p, int(f.Fd()), off, end)
 	if len(cs) > 0 && !ahead {
 		s.needing.Add(1)
-		defer s.needing.Add(-1)
+		defer func() {
+			s.needed.Store(time.Now().UnixMilli())
+			s.needing.Add(-1)
+		}()
 	}
 	var fetched int64
 	for i, c := range cs {
@@ -467,7 +486,6 @@ func (s *store) fill(p string, off, n int64, ahead bool) (int64, error) {
 		}
 		fc.release(c)
 		fetched += int64(len(b))
-		s.prog.fetched.Add(int64(len(b)))
 	}
 	if fetched > 0 {
 		tag := ""
@@ -658,6 +676,9 @@ func (s *store) word(name string, off uint64) (uint32, error) {
 			return 0, err
 		}
 		s.wordsMu.Lock()
+		if len(s.words) >= 1024 {
+			clear(s.words)
+		}
 		s.words[key] = b
 		s.wordsMu.Unlock()
 	}

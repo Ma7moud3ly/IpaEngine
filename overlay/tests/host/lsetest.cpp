@@ -2,12 +2,14 @@
 
 // Host test of the stubs for Armv8.1's atomic instructions (kernel/lse.h, docs/lse.md), run on an
 // arm64 device:
-//   lsetest [forms|traps|threads|speed]    all of them without an argument
+//   lsetest [forms|traps|threads|order|speed]    all of them without an argument
 // forms    every instruction in every size and order, with registers that coincide: its stub against
 //          a model written from the Arm ARM. Where the processor has FEAT_LSE, the instruction itself
 //          is held against the same model, so that the model is checked too.
 // traps    real instructions, on a processor without FEAT_LSE: SIGILL, the stub, the rewritten site.
 // threads  the same from many threads and two processes at once, on shared counters and locks.
+// order    two threads each write their own word with an instruction that acquires and releases, then
+//          read the other's: one of them must see the other's write.
 // speed    what one costs.
 #include <asm/hwcap.h>
 #include <signal.h>
@@ -385,6 +387,68 @@ static void threads(int n, int rounds) {
          g_traps - before, g_sites.rewritten() - rewritten, g_sites.regions());
 }
 
+// ---- order ----
+struct Order {
+  alignas(256) uint64_t word[2][32];
+  alignas(256) std::atomic<int> at[2];
+  uint64_t seen[2];
+};
+
+// Writes 1 where 0 is.
+static void order_swp(uint64_t* p) { swap64(p, 1); }
+static void order_add(uint64_t* p) { add64(p, 1); }
+static void order_cas(uint64_t* p) {
+  uint64_t want = 0;
+  cas64(p, want, 1);
+}
+static void order_casp(uint64_t* p) {
+  uint64_t want[2] = {0, 0};
+  cas128(p, want, 1, 0);
+}
+
+static long unseen(void (*write)(uint64_t*), int cpu0, int cpu1, int rounds) {
+  auto* o = new Order{};
+  long both = 0;
+  const auto side = [&](int me, int cpu) {
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    CPU_SET(cpu, &set);
+    sched_setaffinity(0, sizeof set, &set);
+    const auto meet = [&](int step) {
+      o->at[me] = step;
+      while (o->at[!me] < step) {}
+    };
+    for (int i = 0; i < rounds; ++i) {
+      if (me == 0) o->word[0][0] = o->word[1][0] = 0;
+      meet(3 * i + 1);
+      write(o->word[me]);
+      o->seen[me] = __atomic_load_n(&o->word[!me][0], __ATOMIC_RELAXED);
+      meet(3 * i + 2);
+      if (me == 0 && !o->seen[0] && !o->seen[1]) ++both;
+      meet(3 * i + 3);
+    }
+  };
+  std::thread a(side, 0, cpu0), b(side, 1, cpu1);
+  a.join(), b.join();
+  delete o;
+  return both;
+}
+
+static void order(int rounds) {
+  if (!has_lse()) catch_traps();
+  const int cpus = static_cast<int>(sysconf(_SC_NPROCESSORS_CONF));
+  static constexpr struct { const char* name; void (*write)(uint64_t*); } kWrites[] = {
+      {"SWPAL", order_swp}, {"LDADDAL", order_add}, {"CASAL", order_cas}, {"CASPAL", order_casp}};
+  const int before = failures;
+  for (const auto& w : kWrites)
+    for (int cpu = 0; cpu + 1 < cpus; cpu += 2) {
+      const long n = unseen(w.write, cpu, cpu + 1, rounds);
+      if (n) fprintf(stderr, "%s on processors %d and %d: %ld of %d\n", w.name, cpu, cpu + 1, n, rounds);
+      expect(n == 0, "a load after an instruction that releases");
+    }
+  if (failures == before) printf("ok order: %d rounds on each pair of processors\n", rounds);
+}
+
 // ---- speed ----
 static double ns_each(int count, void (*f)(int)) {
   timespec a, b;
@@ -429,6 +493,7 @@ int main(int argc, char** argv) {
   }
   if (wanted("traps")) traps();
   if (wanted("threads")) threads(8, 20000);
+  if (wanted("order")) order(300000);
   if (wanted("speed")) speed();
   printf("%s\n", failures ? "FAILED" : "done");
   return failures ? 1 : 0;

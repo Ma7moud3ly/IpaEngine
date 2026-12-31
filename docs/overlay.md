@@ -189,14 +189,14 @@ them.
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. Marks new memory in `plain_pages.h`. |
 | `tools/fwprep/main.go` | Adds the `ranges` and `store` commands, and `cache -cpu-only`. |
 | `tools/fwprep/cache.go` | `cache -cpu-only`: only the code rewrites for the phone's CPU. Before the boot job adds new code patches, fetches their bytes from the lazy store (`lazypatch.go`). |
-| `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs; SpringBoard's job runs ipa-board (`board.go`). In every mode, no Siri speech models (`siri.go`). |
+| `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs; SpringBoard's job runs ipa-board (`board.go`). In every mode, no Siri speech models (`siri.go`), and iOS's disk is formatted again where that was cut off (`disk.go`). |
 | `tools/fwprep/with-apfs.sh` | Applies `go-apfs-locate.patch` too, for `fwprep index`. |
 | `scripts/build-apk.sh` | Packs `ipa-launch`, `ipa-register.dylib`, `ipa-back.dylib` and `IPABoard.app`; renames the package to `APP_ID`. |
 | `guest/installer/entitlements.plist` | Lets `idroid-installd` read an app's records from installd and register them with Launch Services. |
-| `app/.../MainActivity.java` | App mode keeps Android's bars; back goes back in the iOS app, then to the home screen (`AppBack.java`). Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). Shows iOS's questions (`AskDialog.java`). The volume buttons change Android's media volume, which iOS's follows. |
+| `app/.../MainActivity.java` | App mode keeps Android's bars; back goes back in the iOS app, then to the home screen (`AppBack.java`). Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). Shows iOS's questions (`AskDialog.java`). Opens the app's links in Android (`AppLink.java`), and Android's pickers for photos and files (`AppPicker.java`). Shares the clipboard with the app (`AppClipboard.java`). The volume buttons change Android's media volume, which iOS's follows. |
 | `app/.../Device.java` | App mode: iOS's screen is the space between the bars. |
 | `app/.../PhoneDisplay.java` | Screens between the bars, down to 16:9. |
-| `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`. |
+| `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`; gives `fwprep job` ikernel, to format iOS's disk. |
 | `app/.../Kernel.java` | Adds the options that record an app ([logging.md](logging.md)). Turns off iOS's on-disk logs and forgets old questions before each boot; deletes the lazy names' list with iOS. |
 | `app/.../Setup.java` | Accepts Linux 4.14 on phones without PAuth. |
 | `app/.../BootAnimation.java` | IpaEngine's logo while iOS starts; in app mode the app's icon and a bar (`StartScreen.java`). |
@@ -204,6 +204,7 @@ them.
 | `app/AndroidManifest.xml` | `HomeActivity` is the launcher's entry; adds `IpaSetupActivity` and `IpaSettingsActivity`. |
 | `app/res/xml/shortcuts.xml` | The launcher's Settings shortcut opens `IpaSettingsActivity`. |
 | `app/res/drawable/ic_shortcut_settings.xml` | That shortcut's icon in IpaEngine's colors. |
+| `app/.../AppLanguage.java` | Offers Brazilian Portuguese in the settings. |
 | `app/.../IpaPayload.java` | Its plist reader is open to `IpaApps.java`; finds an app's extensions that the App Store encrypted. |
 | `app/.../InstallActivity.java` | Hands the picked or shared IPA files to `HomeActivity`. |
 | `app/.../Installer.java` | Shows `InstallDialog`; records each payload's size, stops a cancelled job, and deletes encrypted extensions before iOS gets the app. |
@@ -260,8 +261,8 @@ them.
   nothing ends. `BackgroundService` runs it while iOS runs.
 - `IpaSetupActivity`: the first-run screen. It checks the processor, kernel, memory,
   storage, whether iOS is installed, and Android's background limits, in place of iDroid's
-  guide. Without iOS it offers the download from Apple, with its size, and shows its progress
-  (`IosDownloadService`). A build that is not a release also shows the command that installs it from a
+  guide. Without iOS it offers the download from Apple, small or full speed (`IosFull`),
+  with its size, and shows its progress (`IosDownloadService`). A build that is not a release also shows the command that installs it from a
   computer. Memory only warns, below 3 GB reported (a phone sold with 4 GB reports more).
 - `FetchProgress`, `FetchBadge`: a small label at the top of iOS's screen while the lazy store
   downloads parts of iOS, from `files/store.progress` (`tools/fwprep/progress.go`): the percentage of

@@ -527,8 +527,12 @@ static void watchBacks(void) {
   notify_register_dispatch("ma7moud3ly.ipaengine.back.none", &token, _dispatch_main_q, ^(int t) { (void)t, answerBack('N'); });
 }
 
-// Reads kOpen: 'B' is a back, 'A' an answer (readAnswers), '1' to '4' how the phone is held (setHeld), any other
-// byte an open. On its own thread. The Android app sees by the FIFO having a reader that ipa-board takes opens.
+// Tells the app that Android's clipboard has new text for it (clip-in, in ipa-back.c).
+static void newClip(void *arg) { (void)arg, notify_post("ma7moud3ly.ipaengine.clip"); }
+
+// Reads kOpen: 'B' is a back, 'A' an answer (readAnswers), 'C' new text (newClip), '1' to '4' how the phone is
+// held (setHeld), any other byte an open. On its own thread. The Android app sees by the FIFO having a
+// reader that ipa-board takes opens.
 static void *watchOpens(void *arg) {
   (void)arg;
   mkfifo(kOpen, 0666);
@@ -542,7 +546,7 @@ static void *watchOpens(void *arg) {
   while ((n = read(fd, buf, sizeof buf)) > 0)
     for (ssize_t i = 0; i < n; i++) {
       if (buf[i] >= '1' && buf[i] <= '4') onMain(0, setHeld, (void *)(long)(buf[i] - '0'));
-      else onMain(0, buf[i] == 'B' ? goBack : buf[i] == 'A' ? readAnswers : openOther, 0);
+      else onMain(0, buf[i] == 'B' ? goBack : buf[i] == 'A' ? readAnswers : buf[i] == 'C' ? newClip : openOther, 0);
     }
   blog("no more opens");
   close(fd);

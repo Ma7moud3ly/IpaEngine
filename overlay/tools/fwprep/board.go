@@ -74,10 +74,12 @@ var ipaBoardJobs = map[string]bool{
 	"com.apple.videocodecd":                    true,
 	"com.apple.cameracaptured":                 true,
 	"com.apple.pasteboard.pasted":              true,
+	"com.apple.FileCoordination":               true, // an app reads the clipboard through it
 	"com.apple.iconservices.iconservicesagent": true,
 	"com.apple.contactsd":                      true,
 	"com.apple.coreservicesd":                  true,
 	"com.apple.assetsd":                        true, // the photo library
+	"com.apple.cache_delete":                   true, // free space for important use: 0 without it
 	"com.apple.storekitd":                      true, // in-app purchases
 	"com.apple.mobile.installd":                true,
 	"com.apple.installcoordinationd":           true,

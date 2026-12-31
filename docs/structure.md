@@ -52,9 +52,12 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `GuestFiles.java` (override) | Puts our iOS programs into the root before each boot |
 | `AppBack.java` | Android's back inside the iOS app |
 | `AskDialog.java` | iOS's permission questions as Android dialogs |
+| `AppClipboard.java` | One clipboard for Android and the iOS app, for plain text |
+| `AppPicker.java` | Android's pickers for the photos and files an app asks for |
 | `LazyStore.java`, `FetchProgress.java`, `FetchBadge.java` | Start the lazy store; show its progress |
 | `WebParts.java` | Fetches what the number keypad uses when an app opens, and what web pages use if the app links WebKit |
-| `IosDownloadService.java` | Installs iOS from Apple's server |
+| `IosDownloadService.java` | Installs iOS from Apple's server; at full speed, then downloads the rest of its main files |
+| `IosFull.java` | How much of iOS is downloaded: small or full speed |
 | `StopRuntime.java`, `BackgroundService.java` (override) | The notification and its Stop button |
 | **Device** | |
 | `Device.java`, `PhoneDisplay.java`, `PanelView.java` (overrides) | iOS's screen size and picture |
@@ -63,7 +66,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `UpdateSite.java`, `UpdateCheck.java` (overrides) | Where new releases are looked for, and which one is newer |
 
 `res/` has the icons (the launcher's are overrides), the colors and the text
-(`values/strings-ipa.xml`, and Arabic in `values-ar/`). `AndroidManifest.xml` and `res/xml/shortcuts.xml` are overrides.
+(`values/strings-ipa.xml`, Arabic in `values-ar/`, and Brazilian Portuguese in `values-pt-rBR/`, iDroid's texts included). `AndroidManifest.xml` and `res/xml/shortcuts.xml` are overrides.
 `ios/index.gz` says where iOS's files are in Apple's IPSW ([lazy-store.md](lazy-store.md#installing-from-apple)).
 
 ## `overlay/kernel/`: ikernel
@@ -90,7 +93,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 
 | File | What it does |
 |---|---|
-| `store.go`, `ahead.go`, `progress.go` | The lazy store: fetches, writes and prefetches parts; its progress |
+| `store.go`, `ahead.go`, `full.go`, `progress.go` | The lazy store: fetches, writes and prefetches parts, or all of the dyld cache; its progress |
 | `names.go` | Lazy names: makes files and folders from the list when ikernel asks |
 | `cache.go` (override), `lazypatch.go` | Rewrite the dyld cache's code for the phone's processor, missing parts included |
 | `launchd.go` (override), `board.go` | The list of programs iOS starts; app mode's, with ipa-board |

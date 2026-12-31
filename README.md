@@ -4,7 +4,7 @@
 
 # IpaEngine
 
-**Run iOS apps on Android. One tap, one app, about 1.2 GB.**
+**Run your iOS apps on Android, even on an old phone. From 1.2 GB, no root.**
 
 Import an `.ipa`, tap it, and it opens like any Android app.<br>
 **No full iOS. No emulator. No app farm. No TestFlight.** Just the parts of iOS your app uses, running natively on your own phone.
@@ -43,15 +43,18 @@ Import an `.ipa`, tap it, and it opens like any Android app.<br>
 ## Install
 
 1. Download the APK from [Releases](https://github.com/Ma7moud3ly/IpaEngine/releases/latest) on your Android phone and open it.
-2. Open IpaEngine and tap **Download iOS**. It gets 1.5 GB from Apple's server, so use Wi-Fi. You do this once.
+2. Open IpaEngine and tap **Download iOS**. It gets 1.5 GB from Apple's server, or 2.8 GB at full speed, so use
+   Wi-Fi. You do this once.
 3. Tap **Import IPA**, pick your `.ipa`, and tap the app to open it.
 
 No computer is needed. Check the [requirements](#requirements) first.
 
 ## The problem
 
-You build iOS apps, native, with Flutter, Kotlin Multiplatform or React Native, but you have no Mac or iPhone to test
-them on. IpaEngine runs your decrypted `.ipa` on an Android phone, even an old one with little storage:
+I'm a mobile developer without a Mac or an iPhone, so I built a way to test my iOS apps on a cheap Android phone.
+
+If you build iOS apps too, native or with Flutter, Kotlin Multiplatform or React Native, IpaEngine is for you.
+It runs your decrypted `.ipa` on an Android phone, even an old one with little storage:
 **no full iOS, no emulator, no app farm, no TestFlight.**
 
 [iDroid](https://github.com/tiann/iDroid) runs all of iOS on Android: great for a whole iPhone, too much for one app.
@@ -112,7 +115,7 @@ flowchart LR
    lazy store fetches the piece (16 KB to 256 KB, small files whole), writes it into the file, and iOS goes on. Each
    part is fetched once and kept. While iOS boots, a profile recorded from real runs is fetched in the background, so
    iOS rarely waits.
-3. **Start only what is needed.** 36 of iOS's services are kept, and most of them start only when an app asks. Siri,
+3. **Start only what is needed.** 38 of iOS's services are kept, and most of them start only when an app asks. Siri,
    widgets, wallpapers and the rest are off, and helpers that have nothing to do are ended.
 4. **Open the app straight away.** `ipa-board`, a small system app of our own, takes SpringBoard's place. It gives your
    app its scene, its display and its touches, and opens it as soon as iOS is up. No Home Screen is built.
@@ -126,6 +129,9 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 
 - **A small download.** Tap **Download iOS**: the app gets only the parts it needs from Apple's server, 1.5 GB, with
   progress and Pause. No computer is needed.
+- **Small or full speed.** Small downloads the rest of iOS when an app first uses it. Full speed downloads all of
+  iOS's main files in the background, 2.8 GB in total, for fewer waits in apps; iOS then takes about 6.6 GB. Change it in
+  **Settings > iOS files**.
 - **Install an `.ipa`** with **Import IPA**, or share one to the app. A dialog shows each app's progress, and
   **Cancel** stops an install that iOS has not started yet.
 - **Fast installation** (not in iDroid). A small library in the installer, `ipa-register`, registers only the app you
@@ -146,20 +152,26 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - **Landscape apps** open in landscape. Other apps turn with the phone, when they support it and Android's
   rotation is not locked.
 - **Permission questions.** When an app asks for the camera or your photos, iOS's question shows as an Android dialog.
+  When it asks to send notifications, the question shows in the app.
+- **Photos and files** (not in iDroid). When an app asks for a photo or a file, Android's own picker opens.
+- **Clipboard.** Text you copy in Android can be pasted in the iOS app, and the other way round.
+- **Links** that an app opens outside itself open in Android.
 - **Android's back** goes back inside the iOS app first. From the app's first screen it brings you to your app list.
 - **Stop iOS** from the home screen or the notification when you are done, to save battery and memory.
 - **Record logs** of one app (not in iDroid). Its menu records what the app asks of iOS and what it prints, to report a
   white screen, a crash or a button that does nothing ([how](docs/logging.md)).
-- **Settings:** light or dark theme, English or Arabic, sharp or fast graphics, battery optimization, stop iOS, and share logs.
+- **Settings:** light or dark theme, English, Arabic or Brazilian Portuguese, sharp or fast graphics, how much of
+  iOS is downloaded, battery optimization, stop iOS, and share logs.
 
 ## Requirements
 
 | Requirement | Details |
 | --- | --- |
 | **Processor** | arm64: Armv8.0 or newer. Those without LSE atomics or FP16 are [new and tested on one phone](docs/lse.md). |
+| **Android** | 8.0 or newer, no root. Tested on 11, 12 and 17. |
 | **Kernel** | Linux 4.14+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (as iDroid). |
 | **Memory** | 4 GB RAM or more. Tested with 6 GB and 12 GB; 4 GB is not tested yet. |
-| **Free storage** | 3 GB for the install, plus your apps |
+| **Free storage** | 3 GB for the install, or 8.5 GB at full speed, plus your apps |
 | **GPU** | a GPU iDroid supports ([iDroid's KNOWN-ISSUES.md](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md#gpu)). The Adreno 610 and 618 are tested; on the 610, choose Fast in Settings > Graphics for Flutter apps. |
 | **Apps** | unencrypted `.ipa` files. App Store downloads are encrypted and will not run. An app whose extensions alone are encrypted is installed without them. |
 | **Firmware** | iOS 27.2.1 for iPhone 14 (Apple's software, under Apple's license) |
@@ -170,7 +182,10 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - Web videos do not play on the Huawei nova 9 SE: the player opens, then goes blank.
 - A web page opened in an app's first half minute can stay blank while its files download. Open it again.
 - iOS and its keyboard are in English only. Your app keeps its own languages.
-- Not tested yet: taking a picture with the camera, a GPS position, in-app purchases, and phones with 4 GB of RAM.
+- An app's notifications are not shown, also when you allow them.
+- App Store prices and in-app purchases do not work: Apple accepts them only from its own devices. An app may show this
+  as a connection error.
+- Not tested yet: taking a picture with the camera, a GPS position, and phones with 4 GB of RAM.
 
 Found another one? [Open an issue](https://github.com/Ma7moud3ly/IpaEngine/issues/new/choose).
 
@@ -228,19 +243,6 @@ it and tap **Download iOS**.
 IpaEngine is based on [iDroid](https://github.com/tiann/iDroid) by tiann and contributors, and like iDroid it is free
 software under the GNU GPL, version 3 or later ([LICENSE](LICENSE)). It is not made or endorsed by the
 iDroid project, Apple or Google.
-
-[IpaBox](https://github.com/wkbin/IpaBox) is a separate project, also based on iDroid. Since
-[v0.33.0](https://github.com/wkbin/IpaBox/releases/tag/v0.33.0) it includes these features from IpaEngine, and credits it:
-
-- the 1.5 GB download, with the rest of iOS fetched on first use (the lazy store)
-- web page files fetched in the background, and the label that shows downloads
-- `ipa-board` in SpringBoard's place, with about 36 iOS services
-- iOS's permission questions as Android dialogs
-- ending idle helpers, and leaving out Siri's speech models
-- installing an app by registering only that app (`ipa-register`)
-- Android's back gesture inside iOS apps
-- faster Flutter apps, drawn in normal colour
-- iOS's crypto self-test run in full only once
 
 The logo's Android robot is reproduced or modified from work created and shared by Google and used according to terms
 described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).

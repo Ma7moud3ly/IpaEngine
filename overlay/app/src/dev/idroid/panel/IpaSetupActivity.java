@@ -7,19 +7,25 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
-import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -27,7 +33,7 @@ import android.widget.TextView;
  * IpaEngine's first-run screen, in place of iDroid's guide: one page of checks (processor,
  * kernel, memory, storage, iOS installed, Android's background limits, which stop nobody) and Continue, which
  * opens the home screen. When iOS is missing the page downloads it from Apple after a tap that
- * shows the size (IosDownloadService). A developer build also says how to install it from a computer.
+ * shows the size (IosDownloadService), small or full speed (IosFull). A developer build also says how to install it from a computer.
  */
 public final class IpaSetupActivity extends Activity {
     private Ui ui;
@@ -36,6 +42,7 @@ public final class IpaSetupActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private ProgressBar bar;  // while iOS downloads
     private TextView line;
+    private boolean full;     // the choice for the download
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -46,6 +53,7 @@ public final class IpaSetupActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         ui = new Ui(this);
+        full = IosFull.unfinished(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(ui.bg);
@@ -91,10 +99,12 @@ public final class IpaSetupActivity extends Activity {
         super.onPause();
     }
 
+    private boolean rest;  // the progress is of the files after the install
+
     private final Runnable progress = new Runnable() {
         @Override
         public void run() {
-            if (!IosDownloadService.running()) {
+            if (!(rest ? IosDownloadService.fetching() : IosDownloadService.running())) {
                 render();
                 return;
             }
@@ -143,8 +153,13 @@ public final class IpaSetupActivity extends Activity {
                 Setup.freeStorage(this) >= (4L << 30) ? ui.ok : ui.warn);
 
         boolean ios = Kernel.hasFirmware(this) && !IosDownloadService.running();
-        if (ios) check(R.string.setup_ios, getString(R.string.setup_ios_ok), ui.ok);
-        else if (IosDownloadService.running()) downloading();
+        if (ios) {
+            check(R.string.setup_ios, getString(R.string.setup_ios_ok), ui.ok);
+            if (IosDownloadService.fetching()) {
+                ui.text(body, getText(R.string.setup_full_rest), 15, ui.textPrimary, ui.dp(8));
+                progress(true);
+            }
+        } else if (IosDownloadService.running()) downloading();
         else missing(ok);
         ok &= ios;
 
@@ -174,10 +189,51 @@ public final class IpaSetupActivity extends Activity {
 
     private void downloading() {
         check(R.string.setup_ios, getString(R.string.setup_ios_downloading), ui.warn);
+        progress(false);
+    }
+
+    /** The bar, its line and Pause. */
+    private void progress(boolean afterInstall) {
+        rest = afterInstall;
         bar = ui.progress(body, ui.dp(8));
         line = ui.text(body, "", 14, ui.textSecondary, ui.dp(8));
         ui.button(body, getString(R.string.setup_ios_pause), v -> IosDownloadService.stop(this));
         progress.run();
+    }
+
+    /** Small or full speed, each with its size and what it means. */
+    private void choice(long free) {
+        RadioGroup group = new RadioGroup(this);
+        boolean room = free >= IosFull.SETUP_SPACE;
+        full &= room;
+        RadioButton small = option(group, getString(R.string.setup_small, Setup.bytes(IosDownloadService.SIZE)),
+                getString(R.string.setup_small_detail));
+        RadioButton all = option(group, getString(R.string.setup_full, Setup.bytes(IosFull.SETUP_SIZE)),
+                room ? getString(R.string.setup_full_detail)
+                        : getString(R.string.device_storage_low, Setup.bytes(free), Setup.bytes(IosFull.SETUP_SPACE)));
+        all.setEnabled(room);
+        all.setAlpha(room ? 1 : 0.5f);
+        group.check((full ? all : small).getId());
+        group.setOnCheckedChangeListener((g, id) -> {
+            full = id == all.getId();
+            render();
+        });
+        body.addView(group, ui.wrap(ui.dp(8)));
+    }
+
+    private RadioButton option(RadioGroup group, String label, String detail) {
+        SpannableString s = new SpannableString(label + "\n" + detail);
+        s.setSpan(new RelativeSizeSpan(0.82f), label.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(ui.textSecondary), label.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        RadioButton b = new RadioButton(this);
+        b.setId(android.view.View.generateViewId());
+        b.setText(s);
+        b.setTextSize(16);
+        b.setTextColor(ui.textPrimary);
+        b.setButtonTintList(ColorStateList.valueOf(ui.accent));
+        b.setPadding(ui.dp(8), ui.dp(8), 0, ui.dp(8));
+        group.addView(b, new RadioGroup.LayoutParams(RadioGroup.LayoutParams.MATCH_PARENT, RadioGroup.LayoutParams.WRAP_CONTENT));
+        return b;
     }
 
     /** What to do without iOS. A phone that cannot run it (fit is false) is offered no download. */
@@ -189,8 +245,9 @@ public final class IpaSetupActivity extends Activity {
                 ui.text(body, getText(R.string.setup_ios_failed), 15, ui.error, ui.dp(8));
                 ui.text(body, IosDownloadService.error(), 13, ui.textSecondary, ui.dp(4));
             }
-            String size = Setup.bytes(IosDownloadService.SIZE);
-            ui.text(body, getString(R.string.setup_ios_download_detail, size), 15, ui.textPrimary, ui.dp(8));
+            ui.text(body, getText(R.string.setup_ios_download_detail), 15, ui.textPrimary, ui.dp(8));
+            choice(Setup.freeStorage(this));
+            String size = Setup.bytes(full ? IosFull.SETUP_SIZE : IosDownloadService.SIZE);
             boolean room = more || Setup.freeStorage(this) >= IosDownloadService.SPACE;
             if (!room) ui.text(body, getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
                     Setup.bytes(IosDownloadService.SPACE)), 15, ui.error, ui.dp(8));
@@ -217,19 +274,20 @@ public final class IpaSetupActivity extends Activity {
 
     /** Starts the download; on a metered network, after one more question. */
     private void download(String size) {
-        if (!getSystemService(ConnectivityManager.class).isActiveNetworkMetered()) {
-            startDownload();
+        if (!IosFull.metered(this)) {
+            startDownload(false);
             return;
         }
         new AlertDialog.Builder(this)
                 .setMessage(getString(R.string.firmware_metered, size))
-                .setPositiveButton(R.string.setup_ios_download_anyway, (d, w) -> startDownload())
+                .setPositiveButton(R.string.setup_ios_download_anyway, (d, w) -> startDownload(true))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
-    private void startDownload() {
-        IosDownloadService.start(this);
+    private void startDownload(boolean metered) {
+        IosFull.set(this, full ? IosFull.FULL : IosFull.SMALL);
+        IosDownloadService.start(this, metered);
         // The service starts after this returns.
         main.postDelayed(this::render, 300);
     }

@@ -162,7 +162,7 @@ system app, takes its place: it gives the app a scene, a display and touches.
 These were measured on 19 December 2026, on the Poco X3 NFC. On 24 December, with the changes below, two
 starts there took 7.1 s from the tap to the first picture of a Compose app.
 
-- **Only the services an app uses.** App mode keeps 36 of iOS's services (`ipaBoardJobs` in
+- **Only the services an app uses.** App mode keeps 38 of iOS's services (`ipaBoardJobs` in
   `board.go`), and most of those start only when an app asks for them. On the Galaxy S23 Ultra
   (23 December 2026):
 
@@ -277,6 +277,7 @@ seconds after iOS starts are slower and do not count.
 | An app with encrypted extensions is installed without them, and a note names them | `IpaPayload`, `Installer`, `InstallDialog` |
 | What the engine uses, closing an app, Stop | `HomeActivity`, `EngineUsage`, `StopRuntime` |
 | iOS downloaded from Apple by the app, with progress and Pause | `IosDownloadService`, `IpaSetupActivity` |
+| All of iOS's main files ahead of time, small or full speed | `IosFull`, `IosDownloadService`, `full.go` |
 | iOS's permission questions as Android dialogs | `AskDialog`, `ipa-board` |
 | The camera for the app on the screen | `ipa-board` (`publishLayout`) |
 | Shortcuts that open the app directly; they turn grey after an uninstall | `OpenActivity`, `IpaApps` |

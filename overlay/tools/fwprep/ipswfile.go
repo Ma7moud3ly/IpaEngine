@@ -140,6 +140,13 @@ func (r *rangeFile) missing(s span) []span {
 	return out
 }
 
+// has is whether all of s is there.
+func (r *rangeFile) has(s span) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return len(r.missing(s)) == 0
+}
+
 func (r *rangeFile) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 || off >= r.size {
 		return 0, io.EOF

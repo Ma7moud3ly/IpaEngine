@@ -357,6 +357,9 @@ func (s *store) prepareNetRoot(root, ikernel string) error {
 		return fmt.Errorf("registry: %w", err)
 	}
 	fmt.Println("progress 3 4")
+	if _, err := clearHalfMadeDisk(root); err != nil {
+		return fmt.Errorf("disk: %w", err)
+	}
 	if err := prepareData(root, ikernel, false, "no"); err != nil {
 		return fmt.Errorf("data volume: %w", err)
 	}

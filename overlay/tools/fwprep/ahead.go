@@ -72,6 +72,8 @@ func (s *store) prefetchFailed() {
 }
 
 func (s *store) fetchAhead(name string, ranges []profilePiece) error {
+	s.aheadWaits.Add(1)
+	defer s.aheadWaits.Add(-1)
 	s.prefetchMu.Lock()
 	defer s.prefetchMu.Unlock()
 	ranges = s.absent(ranges)

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="nav_wifi">Configurações de Wi-Fi</string>
+    <string name="nav_location">Configurações de localização</string>
+    <string name="nav_switch">Trocar de sistema</string>
+    <string name="nav_restart">Segure para reiniciar o iOS</string>
+    <string name="nav_unavailable">Atalho indisponível</string>
+    <string name="nav_control">Central de Controle</string>
+    <string name="nav_offline">Off-line</string>
+    <string name="nav_mobile">Dados móveis</string>
+    <string name="nav_ethernet">Ethernet</string>
+    <string name="nav_network">Rede</string>
+    <string name="nav_online">On-line</string>
+    <string name="nav_limited">Não verificada</string>
+    <string name="nav_enable_assist">Ativar o AssistiveTouch do iOS</string>
+    <string name="nav_control_hint">Toque para abrir a Central de Controle, segure para abrir a Central de Notificações</string>
+    <string name="nav_title">Ações rápidas do sistema</string>
+    <string name="nav_detail">AssistiveTouch, Wi-Fi, localização e controles do sistema</string>
+    <string name="nav_button">Botão flutuante de ações rápidas</string>
+    <string name="nav_button_detail">Toque para abrir as ações rápidas. Segure para ir à Tela de Início do iOS. Arraste para mover o botão.</string>
+    <string name="nav_confirm_restart">Reiniciar o iOS em execução?</string>
+    <string name="nav_back">Voltar</string>
+    <string name="nav_switcher">Seletor de Apps</string>
+    <string name="nav_output">Saída de mídia do Android</string>
+</resources>

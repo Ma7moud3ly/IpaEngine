@@ -49,6 +49,26 @@ answer, and the alert shows again when an app is opened.
 The dialog also goes away when iOS takes the alert back or its time is over. Only the texts and up
 to three buttons are shown: no pictures, maps or text fields.
 
+### Notifications
+
+Whether an app may send notifications is not such an alert. `usernotificationsd` passes the app's
+request to SpringBoard (`com.apple.usernotifications.usernotificationservice`), which asks and keeps
+the answer. Without SpringBoard the app gets an error, and an app that waits for an answer stays on
+that screen. So `ipa-back.dylib` answers in the app's own process
+(`requestNotifications` in `guest/board/ipa-back.c`):
+
+- `requestAuthorizationWithOptions:completionHandler:` shows an alert in the app, once. Back is
+  Don't Allow. A request with the provisional option is allowed without a question.
+- `getNotificationSettingsWithCompletionHandler:` gives settings that match the answer.
+- The app's own defaults keep a yes. A no is kept until the app ends: there is no Settings app to
+  change it in.
+
+It is the question only. The app's notifications are not shown, and push does not work.
+
+iOS's own notification server (`BBServer` and `UNSUserNotificationServer`) can also run in ipa-board,
+with `usernotificationsd` as one more process:
+[pull request 12](https://github.com/Ma7moud3ly/IpaEngine/pull/12) has the code.
+
 ## Turning
 
 An app is shown in the orientations it supports. The app turns its own picture inside a scene that
@@ -69,6 +89,59 @@ stays portrait, as on an iPhone, and Android's window turns with it:
 | Both | turns with the phone; stays as it is when Android's rotation is locked |
 
 While the window is landscape, Android's status bar is hidden; a swipe from the top edge shows it.
+
+## Links
+
+A link the app opens outside itself, such as a film's page or a phone number, is opened by Android:
+in the site's Android app if there is one, or in the browser. iOS here has no Safari, Phone or Mail,
+and the app got an error (`LSApplicationWorkspaceErrorDomain` 115).
+
+1. `ipa-back.dylib` takes `openURL:` and `openURL:options:completionHandler:` in the app
+   (`openLink`), and writes the link to `/private/var/idroid/open-link`.
+2. `AppLink.java` reads it while the app is on the screen, deletes the file, and opens the link.
+
+Only `http`, `https`, `mailto`, `tel` and `sms` links. `canOpenURL:` says yes to them. Another iOS
+app's own scheme stays iOS's, and fails as before.
+
+## Clipboard
+
+Android and the iOS app share plain text, up to 100,000 characters.
+
+- **Android to iOS:** when the app comes on the screen, `AppClipboard.java` writes Android's text to
+  `/private/var/idroid/clip-in` and the byte `C` to `app-open`. ipa-board tells the app (the notification
+  `ma7moud3ly.ipaengine.clip`), and `ipa-back.dylib` puts the text on iOS's clipboard (`takeClip`).
+- **iOS to Android:** when the app copies text, `ipa-back.dylib` writes it to `clip-out` (`copied`), and
+  `AppClipboard.java` puts it on Android's clipboard, unless that has something newer.
+
+Both files start with a line with the app's bundle ID, and are deleted once read. iOS lets an app read only
+the text it put on the clipboard itself, so each app that comes on the screen gets Android's text again, and
+can paste it without iOS's paste question. After an app copies something else, such as a picture, `clip-out`
+has no text, and Android's older text stays out of iOS.
+
+## Photos and files
+
+Where an app shows iOS's picker, Android's opens instead:
+
+| The app shows | Android opens |
+|---|---|
+| `PHPickerViewController`, or `UIImagePickerController` for the library | the photo picker; before Android 13, the file picker |
+| `UIDocumentPickerViewController`, to open | the file picker |
+| `UIDocumentPickerViewController`, to save | "Save as"; for several files, the choice of a folder |
+
+1. The app's picker comes on screen unseen. `ipa-back.dylib` (`pickerAppeared`) writes a request to
+   `/private/var/idroid/pick`: a number, what is asked for, how many at most, and the types.
+2. `AppPicker.java` opens Android's picker, copies what the user picks into `picked/`, and writes
+   the paths to `pick-answer`.
+3. `ipa-back.dylib` moves the copies into the app's `tmp` and gives them to the app through the
+   picker's delegate. Closing Android's picker counts as a cancel.
+
+The app gets only what the user picks, and Android asks for no permission. Photos in `tmp` are deleted when the app
+starts again; files stay.
+
+- Image, video, audio and PDF types limit what Android shows. With any other type, all files can be picked.
+- `allowsEditing` gives the picture as it is, not cropped.
+- A picked photo has no `assetIdentifier`.
+- Left to iOS: the camera, a picker for folders, and an app's own view of the photo library, which is empty.
 
 ## Camera
 

@@ -25,7 +25,12 @@
     <string name="setup_ios">iOS</string>
     <string name="setup_ios_ok">Installed</string>
     <string name="setup_ios_missing">Not installed</string>
-    <string name="setup_ios_download_detail">iOS is downloaded from Apple\'s server: about %1$s now, and small parts later, when an app uses them for the first time.</string>
+    <string name="setup_ios_download_detail">iOS is downloaded from Apple\'s server. Choose how much:</string>
+    <string name="setup_small">Small: %1$s</string>
+    <string name="setup_small_detail">The rest comes in small parts, when an app uses them for the first time.</string>
+    <string name="setup_full">Full speed: %1$s</string>
+    <string name="setup_full_detail">Fewer waits in apps. iOS takes about 6.6 GB. You can use apps after the first 1.5 GB.</string>
+    <string name="setup_full_rest">You can continue now. The rest of iOS downloads in the background.</string>
     <string name="setup_ios_download">Download iOS (%1$s)</string>
     <string name="setup_ios_download_anyway">Download</string>
     <string name="setup_ios_resume">Continue the download</string>
@@ -116,4 +121,18 @@
     <string name="install_installed">Installed</string>
     <string name="install_left_out">Installed without these parts, which the App Store encrypted. Their features will not work:\n%1$s</string>
     <string name="install_cancel_late">iOS is already installing it, so it cannot be cancelled now.</string>
+
+    <!-- Android's picker for the iOS app (AppPicker). -->
+    <string name="pick_copying">Copying what you picked…</string>
+    <string name="pick_failed">Could not copy it. The phone may be out of space.</string>
+    <!-- How much of iOS is downloaded (IosFull). -->
+    <string name="full_title">iOS files</string>
+    <string name="full_small">As needed</string>
+    <string name="full_speed">Full speed</string>
+    <string name="full_done">Full speed: the main files are on this phone</string>
+    <string name="full_paused">Full speed: paused</string>
+    <string name="full_waiting">Waiting for the internet…</string>
+    <string name="full_downloading">Downloading iOS\'s main files</string>
+    <string name="full_confirm">Downloads iOS\'s main files now, up to %1$s, so apps wait less. They take %2$s of storage. You can use apps meanwhile.</string>
+    <string name="full_no_space">Not enough free storage: %1$s are needed.</string>
 </resources>

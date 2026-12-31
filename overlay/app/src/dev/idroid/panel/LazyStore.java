@@ -11,7 +11,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * The lazy store (fwprep store; docs/lazy-store.md in IpaEngine): fetches the parts of the
@@ -44,7 +46,10 @@ final class LazyStore {
             profile(c, files, "keyboard.profile");
             profile(c, files, "symbols.profile");
             new File(files, "store.progress").delete();  // a stopped store's
-            running = new ProcessBuilder(fwprep.getPath(), "store", "-root", root.getPath(), "-source", source)
+            List<String> command = new ArrayList<>(Arrays.asList(
+                    fwprep.getPath(), "store", "-root", root.getPath(), "-source", source));
+            command.addAll(IosFull.keep(c));
+            running = new ProcessBuilder(command)
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.appendTo(new File(files, "store.log")))
                     .start();
