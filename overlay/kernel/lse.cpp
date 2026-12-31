@@ -36,6 +36,10 @@ uint32_t cbnz(uint32_t x, uint32_t t, int words) {
 }
 uint32_t b(int words) { return 0x14000000u | (static_cast<uint32_t>(words) & 0x03ffffffu); }
 
+// An instruction that both acquires and releases also keeps what follows it after its store. LDAXR and
+// STLXR do not: a later load may be done before the store is seen. DMB ISH holds it back.
+constexpr uint32_t kDmbIsh = 0xd5033bbfu;
+
 // Registers for the stub's own use: none that the instruction reads or writes, nor x18.
 struct Scratch {
   uint32_t taken;
@@ -118,6 +122,7 @@ void emit_op(Code& c, uint32_t insn) {
   }
   c(stxr(size, release, status, next, at));
   c(cbnz(0, status, loop - c.n));
+  if (acquire && release) c(kDmbIsh);
   if (compares) c(0xd51b4200u | flags);  // msr nzcv, flags
   if (!direct && rt != kZr) c(mov(rt, old));
   restore(c, s);
@@ -140,6 +145,7 @@ void emit_cas(Code& c, uint32_t insn) {
   c(cbnz(x, t, 3));
   c(stxr(size, release, t, rt, at));
   c(cbnz(0, t, loop - c.n));
+  if (acquire && release) c(kDmbIsh);
   if (rs != kZr) c(mov(rs, old));
   restore(c, s);
 }
@@ -166,6 +172,7 @@ void emit_casp(Code& c, uint32_t insn) {
   // Not equal: the two halves were read at once only if a store of them succeeds.
   c(stxp(x, release, t, lo, hi, at));
   c(cbnz(0, t, loop - c.n));
+  if (acquire && release) c(kDmbIsh);
   c(mov(rs, lo));
   if (rs + 1 != kZr) c(mov(rs + 1, hi));
   restore(c, s);
