@@ -66,6 +66,13 @@ func TestPlaybackJobs(t *testing.T) {
 	}
 }
 
+// An app that asks for the free space for important use is told 0 without cache_delete.
+func TestFreeSpaceJob(t *testing.T) {
+	if !ipaBoardJobs["com.apple.cache_delete"] {
+		t.Error("com.apple.cache_delete does not stay")
+	}
+}
+
 // MobileGestalt's daemon stays until its cache is there and is the root's iOS version's.
 func TestGestaltJob(t *testing.T) {
 	root := t.TempDir()
