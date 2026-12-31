@@ -189,14 +189,14 @@ them.
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. Marks new memory in `plain_pages.h`. |
 | `tools/fwprep/main.go` | Adds the `ranges` and `store` commands, and `cache -cpu-only`. |
 | `tools/fwprep/cache.go` | `cache -cpu-only`: only the code rewrites for the phone's CPU. Before the boot job adds new code patches, fetches their bytes from the lazy store (`lazypatch.go`). |
-| `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs; SpringBoard's job runs ipa-board (`board.go`). In every mode, no Siri speech models (`siri.go`). |
+| `tools/fwprep/launchd.go` | App mode: one app at boot, with fewer jobs; SpringBoard's job runs ipa-board (`board.go`). In every mode, no Siri speech models (`siri.go`), and iOS's disk is formatted again where that was cut off (`disk.go`). |
 | `tools/fwprep/with-apfs.sh` | Applies `go-apfs-locate.patch` too, for `fwprep index`. |
 | `scripts/build-apk.sh` | Packs `ipa-launch`, `ipa-register.dylib`, `ipa-back.dylib` and `IPABoard.app`; renames the package to `APP_ID`. |
 | `guest/installer/entitlements.plist` | Lets `idroid-installd` read an app's records from installd and register them with Launch Services. |
 | `app/.../MainActivity.java` | App mode keeps Android's bars; back goes back in the iOS app, then to the home screen (`AppBack.java`). Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). Shows iOS's questions (`AskDialog.java`). Opens the app's links in Android (`AppLink.java`). The volume buttons change Android's media volume, which iOS's follows. |
 | `app/.../Device.java` | App mode: iOS's screen is the space between the bars. |
 | `app/.../PhoneDisplay.java` | Screens between the bars, down to 16:9. |
-| `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`. |
+| `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`; gives `fwprep job` ikernel, to format iOS's disk. |
 | `app/.../Kernel.java` | Adds the options that record an app ([logging.md](logging.md)). Turns off iOS's on-disk logs and forgets old questions before each boot; deletes the lazy names' list with iOS. |
 | `app/.../Setup.java` | Accepts Linux 4.14 on phones without PAuth. |
 | `app/.../BootAnimation.java` | IpaEngine's logo while iOS starts; in app mode the app's icon and a bar (`StartScreen.java`). |

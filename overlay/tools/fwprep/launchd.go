@@ -1089,6 +1089,7 @@ func jobCmd(args []string) (result error) {
 	root := fl.String("root", "", "the root")
 	packages := fl.Bool("packages", false, "register the launch daemons of the rootless bootstrap's packages")
 	islandFill := fl.String("island-fill", "", "yes or no: draw the idle Dynamic Island pill in SpringBoard; empty: leave it")
+	ikernel := fl.String("ikernel", "", "ikernel, to format iOS's disk again when that was cut off")
 	fl.Parse(args)
 	if *root == "" || fl.NArg() != 0 {
 		usage()
@@ -1227,6 +1228,11 @@ func jobCmd(args []string) (result error) {
 	}
 	if err := saveCPUOverlay(filepath.Join(*root, "private/preboot/Cryptexes/OS", iosCacheDir)); err != nil {
 		return err
+	}
+	if !isWatch(*root) {
+		if err := repairDisk(*root, *ikernel); err != nil {
+			fmt.Fprintf(os.Stderr, "fwprep: cannot repair iOS's disk: %v\n", err)
+		}
 	}
 	// The app runs this before every boot.
 	clearSetAside(*root)

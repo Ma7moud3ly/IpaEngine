@@ -444,6 +444,12 @@ final class GuestFiles {
             }
             java.util.List<String> command = new java.util.ArrayList<>(
                     java.util.Arrays.asList(fwprep.getPath(), "job", "-root", root.getPath()));
+            // It formats iOS's disk again where the setup was cut off there.
+            File ikernel = new File(fwprep.getParentFile(), "libikernel.so");
+            if (ikernel.exists()) {
+                command.add("-ikernel");
+                command.add(ikernel.getPath());
+            }
             if (packages) command.add("-packages");
             if (islandFill != null) {
                 command.add("-island-fill");
