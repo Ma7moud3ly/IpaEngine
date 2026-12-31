@@ -193,7 +193,7 @@ them.
 | `tools/fwprep/with-apfs.sh` | Applies `go-apfs-locate.patch` too, for `fwprep index`. |
 | `scripts/build-apk.sh` | Packs `ipa-launch`, `ipa-register.dylib`, `ipa-back.dylib` and `IPABoard.app`; renames the package to `APP_ID`. |
 | `guest/installer/entitlements.plist` | Lets `idroid-installd` read an app's records from installd and register them with Launch Services. |
-| `app/.../MainActivity.java` | App mode keeps Android's bars; back goes back in the iOS app, then to the home screen (`AppBack.java`). Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). Shows iOS's questions (`AskDialog.java`). The volume buttons change Android's media volume, which iOS's follows. |
+| `app/.../MainActivity.java` | App mode keeps Android's bars; back goes back in the iOS app, then to the home screen (`AppBack.java`). Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). Shows iOS's questions (`AskDialog.java`). Opens the app's links in Android (`AppLink.java`). The volume buttons change Android's media volume, which iOS's follows. |
 | `app/.../Device.java` | App mode: iOS's screen is the space between the bars. |
 | `app/.../PhoneDisplay.java` | Screens between the bars, down to 16:9. |
 | `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`. |

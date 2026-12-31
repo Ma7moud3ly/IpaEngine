@@ -6,6 +6,8 @@
 //   kDone   the app took the back
 //   kSwipe  the app takes iOS's own back swipe, from the left edge: Android is to draw one
 //   kNone   nothing to go back to: the app shows its first screen
+// It also has Android open the links the app opens outside itself (openLink).
+//
 // A step is, in this order: closes the keyboard; cancels an alert; a web view's last page, where
 // it takes back swipes; Flutter's popRoute; Compose's back gesture; ends a search; pops a
 // navigation controller; dismisses what is presented; any web view's last page.
@@ -357,6 +359,74 @@ static void start(void *arg) {
   });
 }
 
+// Links the app opens outside itself: a web page, a phone number, a mail. On an iPhone Safari, Phone
+// or Mail, or the app of that site, takes them; here there is none of these, and the app got an
+// error. Android opens them instead: the link goes into kLink, and AppLink.java takes it from there.
+// Other links, such as another app's own scheme, stay iOS's.
+static const char kLink[] = "/private/var/idroid/open-link";
+static const char *const kLinkSchemes[] = {"http", "https", "mailto", "tel", "sms"};  // AppLink.java's
+static BOOL (*g_canOpen)(id, SEL, id);
+static BOOL (*g_openOld)(id, SEL, id);
+static void (*g_open)(id, SEL, id, id, id), (*g_openInScene)(id, SEL, id, id, id);
+
+static id string(const char *s) { return M1(id, getClass("NSString"), "stringWithUTF8String:", const char *, s); }
+
+static int isLink(id url) {
+  id scheme = is(url, "NSURL") ? M0(id, url, "scheme") : 0;
+  for (unsigned i = 0; scheme && i < sizeof kLinkSchemes / sizeof *kLinkSchemes; i++)
+    if (M1(long, scheme, "caseInsensitiveCompare:", id, string(kLinkSchemes[i])) == 0) return 1;
+  return 0;
+}
+
+static int sendLink(id url) {
+  id text = isLink(url) ? M0(id, url, "absoluteString") : 0;
+  return text && ((BOOL(*)(id, SEL, id, BOOL, unsigned long, id))msgSend)(
+                     text, selector("writeToFile:atomically:encoding:error:"), string(kLink), 1, 4 /*UTF-8*/, 0);
+}
+
+static void tellOpened(void *block) {
+  ((void (^)(BOOL))block)(1);
+  M0(void, block, "release");
+}
+
+static void opened(id completion) {
+  if (completion) dispatch_after_f(dispatch_time(0, 0), _dispatch_main_q, M0(id, completion, "copy"), tellOpened);
+}
+
+// -[UIApplication canOpenURL:]
+static BOOL canOpenLink(id self, SEL cmd, id url) { return isLink(url) || g_canOpen(self, cmd, url); }
+
+// -[UIApplication openURL:]
+static BOOL openLinkOld(id self, SEL cmd, id url) { return sendLink(url) || g_openOld(self, cmd, url); }
+
+// -[UIApplication openURL:options:completionHandler:]. With UniversalLinksOnly the app asks for the
+// site's own iOS app and nothing else.
+static void openLink(id self, SEL cmd, id url, id options, id completion) {
+  id only = options ? M1(id, options, "objectForKey:", id, string("UIApplicationOpenURLOptionUniversalLinksOnly")) : 0;
+  if ((can(only, "boolValue") && M0(BOOL, only, "boolValue")) || !sendLink(url)) g_open(self, cmd, url, options, completion);
+  else opened(completion);
+}
+
+// -[UIScene openURL:options:completionHandler:]
+static void openLinkInScene(id self, SEL cmd, id url, id options, id completion) {
+  if ((can(options, "universalLinksOnly") && M0(BOOL, options, "universalLinksOnly")) || !sendLink(url))
+    g_openInScene(self, cmd, url, options, completion);
+  else opened(completion);
+}
+
+// Puts `with` in the place of the method; what was there, or 0.
+static void *replace(const char *cls, const char *name, void *with) {
+  id c = getClass(cls), method = c ? instanceMethod(c, selector(name)) : 0;
+  return method ? setImplementation(method, with) : 0;
+}
+
+static void takeLinks(void) {
+  g_canOpen = (BOOL (*)(id, SEL, id))replace("UIApplication", "canOpenURL:", canOpenLink);
+  g_openOld = (BOOL (*)(id, SEL, id))replace("UIApplication", "openURL:", openLinkOld);
+  g_open = (void (*)(id, SEL, id, id, id))replace("UIApplication", "openURL:options:completionHandler:", openLink);
+  g_openInScene = (void (*)(id, SEL, id, id, id))replace("UIScene", "openURL:options:completionHandler:", openLinkInScene);
+}
+
 static id (*g_infoValue)(id, SEL, id);
 
 static int same(const char *a, const char *b) {
@@ -579,6 +649,7 @@ __attribute__((constructor)) static void load(void) {
   setImplementation = (void *(*)(id, void *))dlsym(RTLD_DEFAULT, "method_setImplementation");
   implementation = (void *(*)(id))dlsym(RTLD_DEFAULT, "method_getImplementation");
   if (!getClass || !selector || !msgSend || !instanceMethod || !setImplementation || !implementation) return;
+  takeLinks();
   // Before the app's own code: Flutter reads the key as it starts.
   id bundle = getClass("NSBundle");
   id method = bundle ? instanceMethod(bundle, selector("objectForInfoDictionaryKey:")) : 0;

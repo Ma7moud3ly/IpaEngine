@@ -86,6 +86,19 @@ stays portrait, as on an iPhone, and Android's window turns with it:
 
 While the window is landscape, Android's status bar is hidden; a swipe from the top edge shows it.
 
+## Links
+
+A link the app opens outside itself, such as a film's page or a phone number, is opened by Android:
+in the site's Android app if there is one, or in the browser. iOS here has no Safari, Phone or Mail,
+and the app got an error (`LSApplicationWorkspaceErrorDomain` 115).
+
+1. `ipa-back.dylib` takes `openURL:` and `openURL:options:completionHandler:` in the app
+   (`openLink`), and writes the link to `/private/var/idroid/open-link`.
+2. `AppLink.java` reads it while the app is on the screen, deletes the file, and opens the link.
+
+Only `http`, `https`, `mailto`, `tel` and `sms` links. `canOpenURL:` says yes to them. Another iOS
+app's own scheme stays iOS's, and fails as before.
+
 ## Camera
 
 ipa-board puts the app into the main display's layout (`FBMainDisplayLayoutPublisher addElement:`).
