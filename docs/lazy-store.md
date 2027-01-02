@@ -8,6 +8,8 @@ The root is unpacked from a slim archive, so a file's missing parts are holes (s
 
 A real run of zeros that is a hole is fetched once and written as zeros.
 
+F2FS keeps a small file (up to about 3.4 KB) in its inode where files are not encrypted, and then says it is all data. `makeHole` (`store.go`) makes a small file 64 KB long first, then cuts it to its size: it stays out of the inode, and its hole shows.
+
 ## Lazy names
 
 Files, links and folders with no data yet need not be on the phone at all, not even empty: on f2fs each takes 4 KB. `files/root.names.gz` lists them with their type, mode, time, size and link target.

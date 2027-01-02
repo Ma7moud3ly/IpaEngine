@@ -603,6 +603,21 @@ func parseProfile(b string) []profilePiece {
 	return out
 }
 
+// inlineMost is more than F2FS keeps of a file in its inode, at any page size.
+const inlineMost = 64 << 10
+
+// makeHole gives the new, empty file f its size as one hole. A small file is made longer first: F2FS
+// keeps one in its inode and says it is all data, except where files are encrypted, and a file that
+// was too long for that stays out of the inode.
+func makeHole(f *os.File, size int64) error {
+	if size > 0 && size < inlineMost {
+		if err := f.Truncate(inlineMost); err != nil {
+			return err
+		}
+	}
+	return f.Truncate(size)
+}
+
 // holes are the file's [start, end) ranges without data inside [off, end).
 func holes(fd int, off, end int64) [][2]int64 {
 	var out [][2]int64

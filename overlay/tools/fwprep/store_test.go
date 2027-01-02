@@ -106,3 +106,33 @@ func TestNeedOnline(t *testing.T) {
 		t.Error("goes on for a process that is gone")
 	}
 }
+
+// A file without contents is one hole, also when it is small enough for F2FS to keep it in its inode.
+func TestMakeHole(t *testing.T) {
+	for _, size := range []int64{0, 1, 575, 3400, 4096, 5000, inlineMost - 1, inlineMost, 70000} {
+		f, err := os.Create(filepath.Join(t.TempDir(), "f"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := makeHole(f, size); err != nil {
+			t.Fatal(err)
+		}
+		var want [][2]int64
+		if size > 0 {
+			want = [][2]int64{{0, size}}
+		}
+		if got := holes(int(f.Fd()), 0, size); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%d bytes: holes %v", size, got)
+		}
+		if st, _ := f.Stat(); st.Size() != size || st.Sys().(*syscall.Stat_t).Blocks > 8 {
+			t.Errorf("%d bytes: %d bytes, %d blocks", size, st.Size(), st.Sys().(*syscall.Stat_t).Blocks)
+		}
+		if _, err := f.WriteAt([]byte{1}, 0); err != nil {
+			t.Error(err)
+		}
+		if got := holes(int(f.Fd()), 0, min(size, 1)); len(got) != 0 {
+			t.Errorf("%d bytes: still a hole after a write", size)
+		}
+		f.Close()
+	}
+}
