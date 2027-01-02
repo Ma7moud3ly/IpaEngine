@@ -177,6 +177,9 @@ A step is the first of these that applies:
 - dismiss a sheet or a full-screen view, unless the app does not allow it;
 - go back a page in any other web view.
 
+Two backs within 0.8 s open IpaEngine's app list from any screen (`backInApp` in
+`MainActivity.java`): some apps take every back and stay where they are. The app keeps running.
+
 A back that reaches a busy app more than 1 s late is dropped. On IpaEngine's app list, back leaves
 IpaEngine.
 
