@@ -26,6 +26,7 @@
 #include "flush.h"
 #include "ipc.h"
 #include "isa_compat.h"
+#include "jit_code.h"
 #include "lock.h"
 #include "log.h"
 #include "maps_reader.h"
@@ -1829,6 +1830,7 @@ void on_unmap(uint64_t addr, uint64_t len) {
   bump_maps_gen(addr, addr + len);
   g_regions.forget(addr, addr + len);
   isa_compat::forget(addr, len);
+  jit_code::forget(addr, len);
   uint64_t u0 = addr, u1 = addr + len;
   if (g && u0 < kRemoteHi && u1 > kRemoteLo) {
     int self_task = ipc::current_task();
@@ -2755,6 +2757,7 @@ int remap(uint64_t* addr_io, uint64_t size, uint64_t mask, uint32_t flags, uint6
       }
       bump_maps_gen(addr, addr + len);
     }
+    jit_code::note_copy(start, addr, len);
     done = true;
   } else if (whole && mi.path[0] == '/' && !(copy && mi.shared)) {
     // File-backed (shared cache, a memory entry): map the same file pages, shared for a

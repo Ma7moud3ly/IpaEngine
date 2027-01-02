@@ -245,6 +245,7 @@ Thanks to everyone who helps build IpaEngine:
 
 - [@odorizzioficial](https://github.com/odorizzioficial): notification question, links in Android, Brazilian Portuguese
 - [@Darker935](https://github.com/Darker935): work on notifications
+- [@wenli767](https://github.com/wenli767): the cause of slow web pages on older processors
 
 ## Credits and license
 

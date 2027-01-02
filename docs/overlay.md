@@ -167,8 +167,8 @@ them.
 
 | File | Our change |
 |---|---|
-| `CMakeLists.txt` | Builds our files in `kernel/` into ikernel: `lazy`, `names`, `crypto_check`, `flush`, `prealloc`, `timeline`, `old_cpu`, `lse`, `fp16` and `stubs`. |
-| `kernel/bsd.cpp` | Lazy store hooks: file opens, reads, mmap, munmap, fork; lazy names before a folder is listed. Calls `prealloc` for `F_PREALLOCATE`. |
+| `CMakeLists.txt` | Builds our files in `kernel/` into ikernel: `lazy`, `names`, `crypto_check`, `flush`, `jit_code`, `prealloc`, `timeline`, `old_cpu`, `lse`, `fp16` and `stubs`. |
+| `kernel/bsd.cpp` | Lazy store hooks: file opens, reads, mmap, munmap, fork; lazy names before a folder is listed. Calls `prealloc` for `F_PREALLOCATE`, and `jit_code` for new code memory. |
 | `kernel/bsd_fs.cpp` | Completes a lazy file before it is copied or renamed; lazy names before a folder is listed, counted or copied. |
 | `kernel/path.cpp`, `kernel/path.h` | A path that is not there is asked for if it is a lazy name. |
 | `kernel/darwin.cpp` | The link count of a folder with lazy names. |
@@ -178,13 +178,13 @@ them.
 | `kernel/iokit.cpp` | Timeline: records the first frame shown. A surface made around an app's memory gets its bytes (`wrapped_surface.h`). |
 | `kernel/ipc.cpp` | Timeline: records who sends messages to whom. |
 | `kernel/loader.cpp` | Lazy store: maps executables and the dyld cache in pieces; fetches the cache pages it reads and patches before the fault handler is set. |
-| `kernel/isa_compat.cpp` | Calls `old_cpu` for the atomic and half-precision instructions of processors without LSE and FP16 ([lse.md](lse.md)). |
+| `kernel/isa_compat.cpp` | Calls `old_cpu` for the atomic and half-precision instructions of processors without LSE and FP16 ([lse.md](lse.md)), and `jit_code` for JavaScript on processors without pointer authentication. |
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/log.cpp` | Keeps the log's first 16 MB and at least its last 32 MB; what is between takes no storage. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
-| `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. Calls `flush` for shared code mapped a second time. `mach_make_memory_entry` asks `plain_pages.h` before it reads `/proc/self/maps`. `vm_copy` of up to 2 MB into such pages copies the bytes. |
+| `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. Calls `flush` for shared code mapped a second time. `mach_make_memory_entry` asks `plain_pages.h` before it reads `/proc/self/maps`. `vm_copy` of up to 2 MB into such pages copies the bytes. Tells `jit_code` where code memory is mapped a second time, and when it goes. |
 | `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names, a web view's start. In app mode, inserts `ipa-back.dylib` into the app. Calls `crypto_check` at exec and exit. |
-| `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. iOS can pause the thread that waits for it (`fetch_fault`). |
+| `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. iOS can pause the thread that waits for it (`fetch_fault`), and one that traps again and again. |
 | `kernel/trap.cpp` | Retries a syscall that got EFAULT on a missing cache page. |
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. Marks new memory in `plain_pages.h`. |
 | `tools/fwprep/main.go` | Adds the `ranges` and `store` commands, and `cache -cpu-only`. |

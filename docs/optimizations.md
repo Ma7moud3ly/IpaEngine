@@ -223,6 +223,42 @@ IpaEngine runs one iOS version, 27.2.1 for iPhone 14. Older Android phones are w
 
 The Adreno 618 works through a GPU patch that has been in iDroid since v0.11.0.
 
+### JavaScript without pointer authentication
+
+WebKit turns JavaScript into code while it runs, with an authenticated jump at each call and return. A
+processor without pointer authentication stops at each of them, and `ikernel` does the jump in software.
+Now the first stop puts a plain jump there (`kernel/jit_code.cpp`). WebKit's code is shared memory, so
+`ikernel` writes it through a mapping of its own. A thread that stops this often can also be paused, which
+WebKit needs: before, a program with a long loop of numbers ended.
+
+The idea is [wenli767](https://github.com/wenli767)'s ([issue 8](https://github.com/Ma7moud3ly/IpaEngine/issues/8)).
+JavaScriptCore alone, without an app, on the Poco X3 NFC (2 January 2027), with the same results before and after:
+
+| Script | Before | Now |
+|---|---|---|
+| Recursive calls | 0.41 s | 0.014 s |
+| Sorting with a function | 1.9 s | 0.086 s |
+| Methods of five classes | 1.05 s | 0.016 s |
+| `map`, `filter` and `reduce` | 0.50 s | 0.03 s |
+| New functions all the time | 4.4 s | 0.2 s |
+| The same in four threads | 17.7 s | 0.9 s |
+
+In an app's web page on the same phone (two runs each, the page's first round):
+
+| Script | Before | Now |
+|---|---|---|
+| Recursive calls | 0.86 to 0.90 s | 0.05 to 0.06 s |
+| Sorting with a function | 1.9 s | 0.07 s |
+| Methods of five classes | 0.93 to 0.96 s | 0.03 to 0.04 s |
+| 4,000 new elements | 0.20 to 0.37 s | 0.10 to 0.11 s |
+| Text search and replace | 0.29 to 0.34 s | 0.08 to 0.18 s |
+| A small game's script, each picture | 8 ms | 0.6 ms |
+
+The game's pictures a second stayed at 31 to 34: drawing sets them, not the script.
+
+JavaScript's conversion of fractions to whole numbers (`FJCVTZS`) is still done in software: 2 million steps
+of such a loop take 2.7 s.
+
 **Memory:** 4 GB of RAM or more. Phones with 4 GB are not tested yet. What the engine used on a Galaxy
 S23 Ultra, as its home screen shows it:
 
