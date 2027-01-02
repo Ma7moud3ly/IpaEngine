@@ -182,7 +182,7 @@ them.
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/log.cpp` | Keeps the log's first 16 MB and at least its last 32 MB; what is between takes no storage. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
-| `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. Calls `flush` for shared code mapped a second time. `mach_make_memory_entry` asks `plain_pages.h` before it reads `/proc/self/maps`. |
+| `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. Calls `flush` for shared code mapped a second time. `mach_make_memory_entry` asks `plain_pages.h` before it reads `/proc/self/maps`. `vm_copy` of up to 2 MB into such pages copies the bytes. |
 | `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names, a web view's start. In app mode, inserts `ipa-back.dylib` into the app. Calls `crypto_check` at exec and exit. |
 | `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. iOS can pause the thread that waits for it (`fetch_fault`). |
 | `kernel/trap.cpp` | Retries a syscall that got EFAULT on a missing cache page. |

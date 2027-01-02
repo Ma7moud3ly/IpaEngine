@@ -28,7 +28,9 @@ int main() {
     p.add(a, a + 3 * P);
     check(p.all(a, a + 3 * P) && p.all(a + P, a + 2 * P) && !p.all(a, a + 4 * P) && !p.all(a - P, a + P),
           "all of a range, not more");
-    check(!p.all(a, a), "an empty range is not marked");
+    check(!p.all(a, a) && !p.any(a, a), "an empty range is not marked");
+    check(p.any(a, a + P) && p.any(a + 2 * P, a + 9 * P) && p.any(a - 9 * P, a + P) && !p.any(a + 3 * P, a + 200 * P) &&
+          !p.any(a - P, a), "any of a range");
     p.forget(a + P + 5, a + P + 6);
     check(p.all(a, a + P) && !p.all(a + P, a + 2 * P) && p.all(a + 2 * P, a + 3 * P), "a byte takes its page's mark");
     p.add(vm::kGuestHiMax - P, vm::kGuestHiMax);

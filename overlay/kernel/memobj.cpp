@@ -68,6 +68,7 @@ constexpr int kRemoteMaps = 512;
 constexpr uint64_t kRemoteLo = 0x410000000ull;  // inside unused [kDefaultRangeEnd, kHeapRangeLo) gap
 constexpr uint64_t kRemoteHi = 0x4f0000000ull;
 constexpr uint64_t kCowMinSize = 64 * 1024;  // minimum size for zero-copy CoW snapshots
+constexpr uint64_t kPlainCopyMax = 2 * 1024 * 1024;  // vm_copy into plain pages: the bytes, up to this
 constexpr uint64_t kHostPage = 4096;
 
 // Mach VM results (kern_return_t).
@@ -2048,6 +2049,11 @@ int vm_copy(uint64_t src, uint64_t size, uint64_t dst) {
   if (size < kCowMinSize || ((src | dst | size) & (vm::kPage - 1)) ||
       (src < dst + size && dst < src + size))
     return copy_bytes(src, size, dst, /*dst_checked=*/false);
+
+  // Memory of the guest's allocator (plain_pages.h) takes the bytes too, up to a picture's size:
+  // a snapshot reads /proc/self/maps and makes a file, which costs more than they do.
+  if (size <= kPlainCopyMax && g_plain.any(dst, dst + size))
+    return copy_bytes(src, size, dst, /*dst_checked=*/g_plain.all(dst, dst + size));
 
   CopyTarget target;
   int dst_prot;
