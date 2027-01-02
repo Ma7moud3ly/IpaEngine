@@ -1212,7 +1212,7 @@ public final class MainActivity extends Activity {
             // The Mac has no SendToAndroid poller. Refresh Android's cached roots after repair.
             if (Device.current(app) == Device.MAC) IosFiles.rootsChanged(app);
             // A reconnect skips GuestFiles.install. Never create input for a running guest.
-            if (MicLink.available(app)) {
+            if (MicLink.enabled(app) && MicLink.available(app)) {
                 runOnUiThread(() -> {
                     if (link != startLink) return;  // onStop retired this connection
                     mic = new MicLink(this);

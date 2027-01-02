@@ -16,6 +16,7 @@
 #include <cstring>
 #include <new>
 
+#include "jit_code.h"
 #include "loader.h"
 #include "lock.h"
 #include "log.h"
@@ -333,11 +334,12 @@ void forget(uint64_t addr, uint64_t len) {
   g_ranges.forget(addr, addr + len);
 }
 
-void reset_after_fork() { new (&g_ranges_lock) Lock(); loader::reset_code_lock(); }  // (the lock may be another thread's, not here)
+void reset_after_fork() { new (&g_ranges_lock) Lock(); loader::reset_code_lock(); jit_code::reset_after_fork(); }  // (the lock may be another thread's, not here)
 
 void forget_all() {
   reset_after_fork();
   loader::forget_image_stubs();
+  jit_code::forget_all();
   g_ranges.count = 0;
 }
 
@@ -374,7 +376,8 @@ bool emulate(ucontext_t* uc) {
     if (old_cpu::emulate(m, insn, g_ranges.contains(m.pc))) return true;
   }
   if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3) return false;
-  if (plain_forms::plain_form(insn, lacks()) && rewrite_page(m.pc)) return true;
+  if (const uint32_t plain = plain_forms::plain_form(insn, lacks()))
+    if (rewrite_page(m.pc) || jit_code::rewrite(m.pc, insn, plain)) return true;
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)
     return jscvt(m, insn);
   if (g_sha3 && (insn & 0xff000000u) == 0xce000000u)
@@ -392,7 +395,7 @@ bool emulate(ucontext_t* uc) {
   if (g_rcpc && (insn & 0x3ffffc00u) == 0x38bfc000u)
     return ldapr(m, insn);
   if (g_address_pac && address_pac(m, insn)) return true;
-  return rewritten_meanwhile(m.pc);
+  return rewritten_meanwhile(m.pc) || (plain_forms::is_plain(insn) && jit_code::contains(m.pc));
 }
 
 }  // namespace idroid::isa_compat

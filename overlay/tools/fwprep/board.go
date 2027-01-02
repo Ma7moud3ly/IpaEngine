@@ -24,13 +24,14 @@ var ipaBoardServices = []string{
 
 // ipaBoardHeld are Mach services of daemons that are off, which ipa-board's job has instead. The
 // services that use them look a missing one up again at once, without end, and with launchd keep
-// three processors busy. ipa-board answers for com.apple.geod (startGeo in ipa-board.c); what is
-// sent to the others stays unread.
+// three processors busy. ipa-board answers for com.apple.geod and airplayd (answerAs in
+// ipa-board.c); what is sent to the others stays unread.
 var ipaBoardHeld = []string{
-	"com.apple.aonsensed.xpc",        // asked for by locationd
-	"com.apple.geod",                 // locationd
-	"com.apple.pearld",               // backboardd: Face ID
-	"com.apple.BTAudioHALPlugin.xpc", // audiomxd: Bluetooth sound
+	"com.apple.aonsensed.xpc",                 // asked for by locationd
+	"com.apple.geod",                          // locationd
+	"com.apple.pearld",                        // backboardd: Face ID
+	"com.apple.BTAudioHALPlugin.xpc",          // audiomxd: Bluetooth sound
+	"com.apple.coremedia.endpointmanager.xpc", // audiomxd: airplayd, speakers to play on
 }
 
 // ipaBoardJobs are the daemons that stay when app mode runs ipa-board: what an app uses. Each
@@ -73,6 +74,7 @@ var ipaBoardJobs = map[string]bool{
 	"com.apple.mediaparserd":                   true, // video and sound files, for mediaplaybackd
 	"com.apple.videocodecd":                    true,
 	"com.apple.cameracaptured":                 true,
+	"com.apple.TextInput.kbd":                  true, // the keyboard's words and settings
 	"com.apple.pasteboard.pasted":              true,
 	"com.apple.FileCoordination":               true, // an app reads the clipboard through it
 	"com.apple.iconservices.iconservicesagent": true,

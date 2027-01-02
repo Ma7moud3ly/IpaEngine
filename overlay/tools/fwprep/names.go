@@ -399,7 +399,7 @@ func (n *names) create(e nameEntry) error {
 		if f, err = os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err != nil {
 			return err
 		}
-		err = errors.Join(f.Truncate(e.size), f.Close())
+		err = errors.Join(makeHole(f, e.size), f.Close())
 		if err == nil {
 			err = errors.Join(syscall.Chmod(tmp, e.mode), syscall.UtimesNano(tmp, times))
 		}

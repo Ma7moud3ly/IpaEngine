@@ -12,7 +12,7 @@
 // It takes iOS's questions (CFUserNotification: may the app use the camera?) as SpringBoard does
 // and has the Android app ask them (startAsks): the file ask-N beside app-open is a question,
 // answer-N the button, and the byte 'A' in app-open says that there is an answer.
-// It answers for com.apple.geod, with nothing (startGeo).
+// It answers for com.apple.geod and airplayd, with nothing (answerAs).
 // No Home Screen, Lock Screen, wallpaper or widgets. It logs to /private/var/tmp/ipa-board.log.
 // After an uninstall (the Android app writes /private/var/idroid/ls-rebuild) it rebuilds
 // Launch Services' database, which then drops the deleted app.
@@ -481,10 +481,9 @@ static void startAsks(void) {
   if (r || pthread_create(&thread, 0, askThread, (void *)(long)port) != 0) blog("no questions: %#x", r);
 }
 
-// Listens as com.apple.geod (Apple's map and place data, whose daemon app mode leaves out) and answers each request
-// with an empty dictionary: locationd waits for the answers before it serves an app. Messages that want no reply
-// are dropped.
-static void startGeo(void) {
+// Listens as a service whose daemon app mode leaves out, and answers each request with an empty dictionary.
+// Messages that want no reply are dropped.
+static void answerAs(const char *name) {
   static void (*setHandler)(void *, void *), (*resume)(void *), (*sendMessage)(void *, void *), (*release)(void *);
   static void *(*typeOf)(void *), *(*createReply)(void *), *(*remote)(void *), *connection, *dictionary;
   void *(*listen)(const char *, void *, unsigned long long) =
@@ -500,10 +499,10 @@ static void startGeo(void) {
   dictionary = dlsym(RTLD_DEFAULT, "_xpc_type_dictionary");
   if (!listen || !setHandler || !resume || !sendMessage || !release || !typeOf || !createReply || !remote ||
       !connection || !dictionary) {
-    blog("no geod: xpc is missing");
+    blog("no %s: xpc is missing", name);
     return;
   }
-  void *service = listen("com.apple.geod", 0, 1);  // 1: a listener
+  void *service = listen(name, 0, 1);  // 1: a listener
   if (!service) return;
   setHandler(service, ^(void *peer) {
     if (typeOf(peer) != connection) return;
@@ -1003,7 +1002,8 @@ static BOOL didFinishLaunching(id self, SEL cmd, id app, id options) {
   watchBacks();
   watchTurns();
   startAsks();
-  startGeo();
+  answerAs("com.apple.geod");  // maps and places: locationd waits for the answers before it serves an app
+  answerAs("com.apple.coremedia.endpointmanager.xpc");  // airplayd: audiomxd waits when a search for speakers ends
   void *opens;
   if (pthread_create(&opens, 0, watchOpens, 0) != 0) blog("no thread for opens");
   // No app chosen yet: iOS runs to install one.

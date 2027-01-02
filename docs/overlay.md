@@ -167,24 +167,24 @@ them.
 
 | File | Our change |
 |---|---|
-| `CMakeLists.txt` | Builds our files in `kernel/` into ikernel: `lazy`, `names`, `crypto_check`, `flush`, `prealloc`, `timeline`, `old_cpu`, `lse`, `fp16` and `stubs`. |
-| `kernel/bsd.cpp` | Lazy store hooks: file opens, reads, mmap, munmap, fork; lazy names before a folder is listed. Calls `prealloc` for `F_PREALLOCATE`. |
+| `CMakeLists.txt` | Builds our files in `kernel/` into ikernel: `lazy`, `names`, `crypto_check`, `flush`, `jit_code`, `prealloc`, `timeline`, `old_cpu`, `lse`, `fp16` and `stubs`. |
+| `kernel/bsd.cpp` | Lazy store hooks: file opens, reads, mmap, munmap, fork; lazy names before a folder is listed. Calls `prealloc` for `F_PREALLOCATE`, and `jit_code` for new code memory. |
 | `kernel/bsd_fs.cpp` | Completes a lazy file before it is copied or renamed; lazy names before a folder is listed, counted or copied. |
 | `kernel/path.cpp`, `kernel/path.h` | A path that is not there is asked for if it is a lazy name. |
 | `kernel/darwin.cpp` | The link count of a folder with lazy names. |
 | `kernel/bsd_sysctl.cpp` | Fetches missing cache pages read by a copy-in. |
 | `kernel/codesign.cpp` | Completes a lazy file's code signature. |
 | `kernel/identity.cpp` | Accepts phone screens down to 16:9. |
-| `kernel/iokit.cpp` | Timeline: records the first frame shown. |
+| `kernel/iokit.cpp` | Timeline: records the first frame shown. A surface made around an app's memory gets its bytes (`wrapped_surface.h`). |
 | `kernel/ipc.cpp` | Timeline: records who sends messages to whom. |
 | `kernel/loader.cpp` | Lazy store: maps executables and the dyld cache in pieces; fetches the cache pages it reads and patches before the fault handler is set. |
-| `kernel/isa_compat.cpp` | Calls `old_cpu` for the atomic and half-precision instructions of processors without LSE and FP16 ([lse.md](lse.md)). |
+| `kernel/isa_compat.cpp` | Calls `old_cpu` for the atomic and half-precision instructions of processors without LSE and FP16 ([lse.md](lse.md)), and `jit_code` for JavaScript on processors without pointer authentication. |
 | `kernel/log.h` | Adds the `time` log class. |
 | `kernel/log.cpp` | Keeps the log's first 16 MB and at least its last 32 MB; what is between takes no storage. |
 | `kernel/main.cpp` | Starts the timeline; `--log time`. |
-| `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. Calls `flush` for shared code mapped a second time. `mach_make_memory_entry` asks `plain_pages.h` before it reads `/proc/self/maps`. |
+| `kernel/memobj.cpp` | Fetches missing cache pages read by the kernel. Calls `flush` for shared code mapped a second time. `mach_make_memory_entry` asks `plain_pages.h` before it reads `/proc/self/maps`. `vm_copy` of up to 2 MB into such pages copies the bytes. Tells `jit_code` where code memory is mapped a second time, and when it goes. |
 | `kernel/proc.cpp` | Timeline: exec and exit; lazy store: cache recording, lazy names, a web view's start. In app mode, inserts `ipa-back.dylib` into the app. Calls `crypto_check` at exec and exit. |
-| `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. iOS can pause the thread that waits for it (`fetch_fault`). |
+| `kernel/signals.cpp` | Fetches a missing cache page on SIGSEGV/SIGBUS. iOS can pause the thread that waits for it (`fetch_fault`), and one that traps again and again. |
 | `kernel/trap.cpp` | Retries a syscall that got EFAULT on a missing cache page. |
 | `kernel/vm.cpp` | Lazy store: munmap and mprotect keep the cache's holes. Marks new memory in `plain_pages.h`. |
 | `tools/fwprep/main.go` | Adds the `ranges` and `store` commands, and `cache -cpu-only`. |
@@ -196,7 +196,7 @@ them.
 | `app/.../MainActivity.java` | App mode keeps Android's bars; back goes back in the iOS app, then to the home screen (`AppBack.java`). Opens `IpaSetupActivity` before setup, and shows the start screen (`StartScreen.java`) and the lazy store's progress (`FetchProgress.java`). Shows iOS's questions (`AskDialog.java`). Opens the app's links in Android (`AppLink.java`), and Android's pickers for photos and files (`AppPicker.java`). Shares the clipboard with the app (`AppClipboard.java`). The volume buttons change Android's media volume, which iOS's follows. |
 | `app/.../Device.java` | App mode: iOS's screen is the space between the bars. |
 | `app/.../PhoneDisplay.java` | Screens between the bars, down to 16:9. |
-| `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`; gives `fwprep job` ikernel, to format iOS's disk. |
+| `app/.../GuestFiles.java` | Starts the lazy store (`LazyStore.java`) before boot; installs `IPABoard.app`; gives `fwprep job` ikernel, to format iOS's disk; gives iOS a silent microphone (`SilentMic.java`). |
 | `app/.../Kernel.java` | Adds the options that record an app ([logging.md](logging.md)). Turns off iOS's on-disk logs and forgets old questions before each boot; deletes the lazy names' list with iOS. |
 | `app/.../Setup.java` | Accepts Linux 4.14 on phones without PAuth. |
 | `app/.../BootAnimation.java` | IpaEngine's logo while iOS starts; in app mode the app's icon and a bar (`StartScreen.java`). |

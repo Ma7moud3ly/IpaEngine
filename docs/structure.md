@@ -54,6 +54,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `AskDialog.java` | iOS's permission questions as Android dialogs |
 | `AppClipboard.java` | One clipboard for Android and the iOS app, for plain text |
 | `AppPicker.java` | Android's pickers for the photos and files an app asks for |
+| `SilentMic.java` | A microphone that hears only silence, so that apps that play and record get sound |
 | `LazyStore.java`, `FetchProgress.java`, `FetchBadge.java` | Start the lazy store; show its progress |
 | `WebParts.java` | Fetches what the number keypad uses when an app opens, and what web pages use if the app links WebKit |
 | `IosDownloadService.java` | Installs iOS from Apple's server; at full speed, then downloads the rest of its main files |
@@ -77,7 +78,9 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `names.cpp`, `names.h` | Lazy names: asks the store for files and folders not made yet |
 | `crypto_check.cpp`, `crypto_check.h` | Runs iOS's crypto self-test whole once after an update, then without its tests |
 | `flush.cpp`, `flush.h` | Flushes the processor cache for shared code, only for the pages that are in memory |
-| `plain_pages.h` | Marks the pages that `vm_allocate` made and nothing changed since, so sharing one needs no look at the list of memory areas |
+| `plain_pages.h` | Marks the pages that `vm_allocate` made and nothing changed since, so sharing one, or copying up to 2 MB into them, needs no look at the list of memory areas |
+| `jit_code.cpp`, `jit_code.h` | Code that programs write while they run (WebKit's JavaScript): replaces the jumps that a processor without pointer authentication stops at |
+| `wrapped_surface.h` | Copies an app's own memory into the surface it asks to make around it |
 | `prealloc.cpp`, `prealloc.h` | `F_PREALLOCATE`: reserves disk space for a file |
 | `timeline.cpp`, `timeline.h` | `--log time`: when each program starts and which services it talks to |
 | `loader.cpp`, `bsd.cpp`, `bsd_fs.cpp`, `bsd_sysctl.cpp`, `codesign.cpp`, `memobj.cpp`, `signals.cpp`, `trap.cpp`, `vm.cpp` (overrides) | Call `lazy.cpp` where iOS opens, reads, maps or runs a file |

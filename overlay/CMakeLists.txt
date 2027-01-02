@@ -27,6 +27,7 @@ add_executable(ikernel
   kernel/lazy.cpp
   kernel/crypto_check.cpp
   kernel/flush.cpp
+  kernel/jit_code.cpp
   kernel/prealloc.cpp
   kernel/fp16.cpp
   kernel/lse.cpp

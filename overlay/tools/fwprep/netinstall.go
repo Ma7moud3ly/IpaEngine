@@ -293,7 +293,7 @@ func makeNetFile(at string, mode uint32, f *netFile) error {
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(out.Truncate(f.size), out.Close(), syscall.Chmod(at, mode)); err != nil {
+	if err := errors.Join(makeHole(out, f.size), out.Close(), syscall.Chmod(at, mode)); err != nil {
 		return err
 	}
 	if mode&0o6000 == 0 {

@@ -194,7 +194,8 @@ How it works and what it gives: [optimizations.md](optimizations.md#6-faster-gra
 ## Keyboard
 
 The app draws iOS's on-screen keyboard in its own process, once UIKit's keyboard arbiter says the
-app has the keyboard's focus. The arbiter runs in `/Applications/InputUI.app`.
+app has the keyboard's focus. The arbiter runs in `/Applications/InputUI.app`. `kbd`
+(`com.apple.TextInput.kbd`) has the keyboard's words and settings; iOS starts it when one of them asks.
 
 - `startKeyboard` runs once at ipa-board's start. It sends orientation and system events to
   ipa-board and the other keys to the keyboard's focus
@@ -273,8 +274,9 @@ app mode, `fwprep job` (`overlay/tools/fwprep/board.go`, `launchd.go`):
   `com.apple.frontboard.systemappservices`, `com.apple.frontboard.workspace`,
   `com.apple.UIKit.statusbarserver`, `com.apple.UIKit.KeyboardManagement.hosted` and
   `com.apple.SBUserNotification` left in its `MachServices`, and the names in `ipaBoardHeld` added:
-  services that are off. `startGeo` answers each request to `com.apple.geod` with an empty dictionary,
-  which `locationd` waits for; requests to the others stay unread;
+  services that are off. `answerAs` answers each request to `com.apple.geod` (`locationd` waits for it) and
+  to `com.apple.coremedia.endpointmanager.xpc`, `airplayd`'s (`audiomxd` waits for it when an app stops
+  looking for speakers), with an empty dictionary; requests to the others stay unread;
 - removes the ipa-launch job;
 - renames `AXSpringBoardServerInstance.framework` to `….ipa-board-off`. Accessibility loads it
   into the system app when the app comes to the foreground, and it links SpringBoardUI, which

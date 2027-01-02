@@ -50,7 +50,7 @@ func TestIPABoardServices(t *testing.T) {
 			t.Errorf("%s is missing", name)
 		}
 	}
-	for _, label := range []string{"com.apple.aonsensed", "com.apple.geod", "com.apple.biometrickitd.pearl", "com.apple.bluetoothd"} {
+	for _, label := range []string{"com.apple.aonsensed", "com.apple.geod", "com.apple.biometrickitd.pearl", "com.apple.bluetoothd", "com.apple.airplayd"} {
 		if ipaBoardJobs[label] {
 			t.Errorf("%s stays, and ipa-board has its service", label)
 		}
@@ -76,6 +76,15 @@ func TestFreeSpaceJob(t *testing.T) {
 // pasted keeps the clipboard in files, which an app opens through filecoordinationd.
 func TestClipboardJobs(t *testing.T) {
 	for _, label := range []string{"com.apple.pasteboard.pasted", "com.apple.FileCoordination"} {
+		if !ipaBoardJobs[label] {
+			t.Errorf("%s does not stay", label)
+		}
+	}
+}
+
+// InputUI shows the keyboard, and kbd answers it and the app that has the focus.
+func TestKeyboardJobs(t *testing.T) {
+	for _, label := range []string{"com.apple.InputUI", "com.apple.TextInput.kbd"} {
 		if !ipaBoardJobs[label] {
 			t.Errorf("%s does not stay", label)
 		}

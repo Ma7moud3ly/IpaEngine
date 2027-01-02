@@ -26,6 +26,7 @@
 #include "flush.h"
 #include "ipc.h"
 #include "isa_compat.h"
+#include "jit_code.h"
 #include "lock.h"
 #include "log.h"
 #include "maps_reader.h"
@@ -68,6 +69,7 @@ constexpr int kRemoteMaps = 512;
 constexpr uint64_t kRemoteLo = 0x410000000ull;  // inside unused [kDefaultRangeEnd, kHeapRangeLo) gap
 constexpr uint64_t kRemoteHi = 0x4f0000000ull;
 constexpr uint64_t kCowMinSize = 64 * 1024;  // minimum size for zero-copy CoW snapshots
+constexpr uint64_t kPlainCopyMax = 2 * 1024 * 1024;  // vm_copy into plain pages: the bytes, up to this
 constexpr uint64_t kHostPage = 4096;
 
 // Mach VM results (kern_return_t).
@@ -1828,6 +1830,7 @@ void on_unmap(uint64_t addr, uint64_t len) {
   bump_maps_gen(addr, addr + len);
   g_regions.forget(addr, addr + len);
   isa_compat::forget(addr, len);
+  jit_code::forget(addr, len);
   uint64_t u0 = addr, u1 = addr + len;
   if (g && u0 < kRemoteHi && u1 > kRemoteLo) {
     int self_task = ipc::current_task();
@@ -2048,6 +2051,11 @@ int vm_copy(uint64_t src, uint64_t size, uint64_t dst) {
   if (size < kCowMinSize || ((src | dst | size) & (vm::kPage - 1)) ||
       (src < dst + size && dst < src + size))
     return copy_bytes(src, size, dst, /*dst_checked=*/false);
+
+  // Memory of the guest's allocator (plain_pages.h) takes the bytes too, up to a picture's size:
+  // a snapshot reads /proc/self/maps and makes a file, which costs more than they do.
+  if (size <= kPlainCopyMax && g_plain.any(dst, dst + size))
+    return copy_bytes(src, size, dst, /*dst_checked=*/g_plain.all(dst, dst + size));
 
   CopyTarget target;
   int dst_prot;
@@ -2749,6 +2757,7 @@ int remap(uint64_t* addr_io, uint64_t size, uint64_t mask, uint32_t flags, uint6
       }
       bump_maps_gen(addr, addr + len);
     }
+    jit_code::note_copy(start, addr, len);
     done = true;
   } else if (whole && mi.path[0] == '/' && !(copy && mi.shared)) {
     // File-backed (shared cache, a memory entry): map the same file pages, shared for a

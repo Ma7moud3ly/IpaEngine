@@ -1778,8 +1778,11 @@ extern "C" void idroid_signal_dispatch(int sig, siginfo_t* si, void* ctx) {
       return;
     }
     case SIGILL:
-      if (si->si_code == ILL_ILLOPC && isa_compat::emulate(uc)) return;
-      if (emulate_sysreg(uc)) return;
+      if ((si->si_code == ILL_ILLOPC && isa_compat::emulate(uc)) || emulate_sysreg(uc)) {
+        // A thread that traps again and again is mostly here, where kSuspendSignal does not stop it.
+        if (ThreadHost* th = current_thread()) stop_if_suspended(th, uc);
+        return;
+      }
       crash_report(sig, si, uc, "illegal instruction");
       break;
     case SIGTRAP:

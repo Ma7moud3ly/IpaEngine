@@ -162,7 +162,7 @@ system app, takes its place: it gives the app a scene, a display and touches.
 These were measured on 19 December 2026, on the Poco X3 NFC. On 24 December, with the changes below, two
 starts there took 7.1 s from the tap to the first picture of a Compose app.
 
-- **Only the services an app uses.** App mode keeps 38 of iOS's services (`ipaBoardJobs` in
+- **Only the services an app uses.** App mode keeps 40 of iOS's services (`ipaBoardJobs` in
   `board.go`), and most of those start only when an app asks for them. On the Galaxy S23 Ultra
   (23 December 2026):
 
@@ -176,7 +176,7 @@ starts there took 7.1 s from the tap to the first picture of a Compose app.
   Android's limit is on. `IdleHelpers` ends eight helpers once they are idle: on the S23
   25 processes stay with an app open, and 28 for half a minute after an import.
 
-  `ipa-board` holds the names of four services that are off (`ipaBoardHeld`), and answers for `com.apple.geod`.
+  `ipa-board` holds the names of five services that are off (`ipaBoardHeld`), and answers for `com.apple.geod` and `airplayd`.
   Without them, the services that use them look them up again without end. On the Poco X3 NFC with a Compose
   app open (24 December 2026):
 
@@ -222,6 +222,42 @@ IpaEngine runs one iOS version, 27.2.1 for iPhone 14. Older Android phones are w
 - **Less storage**, from sections 1 and 2.
 
 The Adreno 618 works through a GPU patch that has been in iDroid since v0.11.0.
+
+### JavaScript without pointer authentication
+
+WebKit turns JavaScript into code while it runs, with an authenticated jump at each call and return. A
+processor without pointer authentication stops at each of them, and `ikernel` does the jump in software.
+Now the first stop puts a plain jump there (`kernel/jit_code.cpp`). WebKit's code is shared memory, so
+`ikernel` writes it through a mapping of its own. A thread that stops this often can also be paused, which
+WebKit needs: before, a program with a long loop of numbers ended.
+
+The idea is [wenli767](https://github.com/wenli767)'s ([issue 8](https://github.com/Ma7moud3ly/IpaEngine/issues/8)).
+JavaScriptCore alone, without an app, on the Poco X3 NFC (2 January 2027), with the same results before and after:
+
+| Script | Before | Now |
+|---|---|---|
+| Recursive calls | 0.41 s | 0.014 s |
+| Sorting with a function | 1.9 s | 0.086 s |
+| Methods of five classes | 1.05 s | 0.016 s |
+| `map`, `filter` and `reduce` | 0.50 s | 0.03 s |
+| New functions all the time | 4.4 s | 0.2 s |
+| The same in four threads | 17.7 s | 0.9 s |
+
+In an app's web page on the same phone (two runs each, the page's first round):
+
+| Script | Before | Now |
+|---|---|---|
+| Recursive calls | 0.86 to 0.90 s | 0.05 to 0.06 s |
+| Sorting with a function | 1.9 s | 0.07 s |
+| Methods of five classes | 0.93 to 0.96 s | 0.03 to 0.04 s |
+| 4,000 new elements | 0.20 to 0.37 s | 0.10 to 0.11 s |
+| Text search and replace | 0.29 to 0.34 s | 0.08 to 0.18 s |
+| A small game's script, each picture | 8 ms | 0.6 ms |
+
+The game's pictures a second stayed at 31 to 34: drawing sets them, not the script.
+
+JavaScript's conversion of fractions to whole numbers (`FJCVTZS`) is still done in software: 2 million steps
+of such a loop take 2.7 s.
 
 **Memory:** 4 GB of RAM or more. Phones with 4 GB are not tested yet. What the engine used on a Galaxy
 S23 Ultra, as its home screen shows it:
@@ -297,6 +333,7 @@ seconds after iOS starts are slower and do not count.
 | Hide the XPC services `backboardd` starts (`com.apple.datamigrator`, `UserFontManager` and others) | iOS waited for them and no app opened |
 | Turn off `logd_helper` alone | `logd` ended and started again without end; both are off now |
 | Turn off `geod` or `sleepd` | Other services kept asking for them and used the processor all the time. `geod` is off now, and `ipa-board` answers in its place; `sleepd` is off with the services that ask for it |
+| Keep `airplayd` on | One more process, and the first search for speakers after iOS starts took 10 to 12 s. `ipa-board` answers in its place: 5 to 22 ms |
 
 ## What is next
 

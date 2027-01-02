@@ -49,6 +49,13 @@ class PlainPages {
       return (w.load(std::memory_order_acquire) & mask) == mask;
     });
   }
+  // Is any page of [lo, hi) marked?
+  bool any(uint64_t lo, uint64_t hi) const {
+    if (!clip(&lo, &hi)) return false;
+    return !each(lo, hi, [&](const std::atomic<uint64_t>& w, uint64_t mask) {
+      return (w.load(std::memory_order_acquire) & mask) == 0;
+    });
+  }
 
  private:
   static constexpr uint64_t kPages = (vm::kGuestHiMax - vm::kGuestLo) / vm::kPage;
