@@ -194,7 +194,8 @@ How it works and what it gives: [optimizations.md](optimizations.md#6-faster-gra
 ## Keyboard
 
 The app draws iOS's on-screen keyboard in its own process, once UIKit's keyboard arbiter says the
-app has the keyboard's focus. The arbiter runs in `/Applications/InputUI.app`.
+app has the keyboard's focus. The arbiter runs in `/Applications/InputUI.app`. `kbd`
+(`com.apple.TextInput.kbd`) has the keyboard's words and settings; iOS starts it when one of them asks.
 
 - `startKeyboard` runs once at ipa-board's start. It sends orientation and system events to
   ipa-board and the other keys to the keyboard's focus

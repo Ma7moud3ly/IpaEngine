@@ -73,6 +73,7 @@ var ipaBoardJobs = map[string]bool{
 	"com.apple.mediaparserd":                   true, // video and sound files, for mediaplaybackd
 	"com.apple.videocodecd":                    true,
 	"com.apple.cameracaptured":                 true,
+	"com.apple.TextInput.kbd":                  true, // the keyboard's words and settings
 	"com.apple.pasteboard.pasted":              true,
 	"com.apple.FileCoordination":               true, // an app reads the clipboard through it
 	"com.apple.iconservices.iconservicesagent": true,

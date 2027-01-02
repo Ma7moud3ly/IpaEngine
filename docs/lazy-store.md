@@ -108,7 +108,7 @@ The images in the IPSW are encrypted in segments of 1 MiB, compressed one by one
 | Installing on a phone, with `app.profile` | 1.47 GB (measured): 1.38 GB for the profile, the rest for the preparation |
 | Opening the first app after it | about 8 MB (measured) |
 
-`app.profile` wants 1.03 GB. It lies in 2,023 segments of the dyld cache's image (0.76 GB) and 834 of the system's (0.62 GB). The processor rewrite reads the headers of the libraries it changes, which adds 98 segments (0.04 GB).
+`app.profile` wants 1.04 GB. Without `kbd`'s files it lay in 2,023 segments of the dyld cache's image (0.76 GB) and 834 of the system's (0.62 GB); they add 31 segments. The processor rewrite reads the headers of the libraries it changes, which adds 98 segments (0.04 GB).
 
 The store takes the IPSW with `-source ipsw` (Apple's server) or `-source "ipsw URL"` (the mirror). Beside the root it needs the index, as `ios.index.gz`.
 
@@ -188,7 +188,7 @@ The store's log from a run of an app is a profile: the pieces it needed. One pro
 
 Record mode records what iOS used, not what was fetched. With an empty file `files/store.record`, ikernel covers every page of the root's files and the dyld cache, whether it is there or not. It logs the first use of each 16 KB page, by any process, to `files/store-use.log`; `files/store-use.table` keeps each page logged once. The log has the fetch log's columns, so `slim profile -o app.profile store-use.log` turns it into a profile. Prefetch can stay on while recording: pieces fetched ahead and never used stay out of the log.
 
-`recipes/app.profile` is recorded this way on a Galaxy S23 Ultra, from the install of a new iOS and its first start to three apps: CountriesSwiftUI (SwiftUI), Wonderous (Flutter) and ExampleMVVM (UIKit, with the keyboard). They used 13,839 runs of pages, 0.69 GB in 5,056 files. The profile takes the dyld cache in 64 KB pieces and the other files as the profile before it had them, since the download is nearly the same: 9,112 runs in 5,049 files, 1.03 GB (the dyld cache 0.75 GB). `slim profile -o OUT PROFILE FETCH.log` joins a log to a profile.
+`recipes/app.profile` is recorded this way on a Galaxy S23 Ultra, from the install of a new iOS and its first start to three apps: CountriesSwiftUI (SwiftUI), Wonderous (Flutter) and ExampleMVVM (UIKit, with the keyboard). They used 13,839 runs of pages, 0.69 GB in 5,056 files. The profile takes the dyld cache in 64 KB pieces and the other files as the profile before it had them, since the download is nearly the same: 9,112 runs in 5,049 files, 1.03 GB (the dyld cache 0.75 GB). Its last 247 lines are what `kbd`, the keyboard's service, uses beyond that, from the Poco's fetch log: 12.2 MB (about 18 MB from Apple). `slim profile -o OUT PROFILE FETCH.log` joins a log to a profile.
 
 `recipes/web.profile` is what a web page uses: 1,315 runs in 55 files, 76 MB (112 MB from Apple), from the Poco's fetch log of YouTube's page in Wonderous. It is not part of the install. The app puts it in `files/web.profile`, and the store fetches the ranges that are missing, 8 at a time (4 from Apple), at one of two moments:
 

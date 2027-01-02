@@ -82,6 +82,15 @@ func TestClipboardJobs(t *testing.T) {
 	}
 }
 
+// InputUI shows the keyboard, and kbd answers it and the app that has the focus.
+func TestKeyboardJobs(t *testing.T) {
+	for _, label := range []string{"com.apple.InputUI", "com.apple.TextInput.kbd"} {
+		if !ipaBoardJobs[label] {
+			t.Errorf("%s does not stay", label)
+		}
+	}
+}
+
 // MobileGestalt's daemon stays until its cache is there and is the root's iOS version's.
 func TestGestaltJob(t *testing.T) {
 	root := t.TempDir()
