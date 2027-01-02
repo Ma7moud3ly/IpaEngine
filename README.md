@@ -36,6 +36,7 @@ Import an `.ipa`, tap it, and it opens like any Android app.<br>
 - [Structure](#structure)
 - [Building](#building)
 - [Documentation](#documentation)
+- [Contributors](#contributors)
 - [Credits and license](#credits-and-license)
 
 ---
@@ -237,6 +238,13 @@ it and tap **Download iOS**.
 | [docs/lazy-store.md](docs/lazy-store.md) | fetching iOS on first use: faults, reads, the store, profiles |
 | [docs/ipa-board.md](docs/ipa-board.md) | the system app in SpringBoard's place |
 | [docs/fast-launch.md](docs/fast-launch.md) | measuring and cutting the time until the app starts |
+
+## Contributors
+
+Thanks to everyone who helps build IpaEngine:
+
+- [@odorizzioficial](https://github.com/odorizzioficial): notification question, links in Android, Brazilian Portuguese
+- [@Darker935](https://github.com/Darker935): work on notifications
 
 ## Credits and license
 
