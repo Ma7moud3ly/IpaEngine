@@ -145,6 +145,9 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - **Older processors** (not in iDroid). iOS needs instructions that Armv8.0 processors, such as the Snapdragon 680, do
   not have. IpaEngine does them in software, for about 1 to 2% of the processor time while an app scrolls
   ([how](docs/lse.md)). Tested on one phone, a Huawei nova 9 SE.
+- **Faster web pages on phones without pointer authentication** (not in iDroid), such as the Snapdragon 680, 732G and
+  865: scripts run up to 30 times faster on a Poco X3 NFC
+  ([how](docs/optimizations.md#javascript-without-pointer-authentication)).
 - **Your iOS apps in an Android list.** Tap one to open it. Its menu pins it to the Android home screen or uninstalls
   it, data included.
 - **The engine at a glance.** The home screen shows the memory, processor, processes and storage in use, and which app is
@@ -186,6 +189,7 @@ The design notes behind each step are in [docs/lazy-store.md](docs/lazy-store.md
 - An app's notifications are not shown, also when you allow them.
 - App Store prices and in-app purchases do not work: Apple accepts them only from its own devices. An app may show this
   as a connection error.
+- The microphone is silent, and the speaker button in an app shows no speakers.
 - Not tested yet: taking a picture with the camera, a GPS position, and phones with 4 GB of RAM.
 
 Found another one? [Open an issue](https://github.com/Ma7moud3ly/IpaEngine/issues/new/choose).
