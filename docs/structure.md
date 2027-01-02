@@ -54,6 +54,7 @@ Java files are in `src/dev/idroid/panel/`. "Override" is a changed copy of an iD
 | `AskDialog.java` | iOS's permission questions as Android dialogs |
 | `AppClipboard.java` | One clipboard for Android and the iOS app, for plain text |
 | `AppPicker.java` | Android's pickers for the photos and files an app asks for |
+| `SilentMic.java` | A microphone that hears only silence, so that apps that play and record get sound |
 | `LazyStore.java`, `FetchProgress.java`, `FetchBadge.java` | Start the lazy store; show its progress |
 | `WebParts.java` | Fetches what the number keypad uses when an app opens, and what web pages use if the app links WebKit |
 | `IosDownloadService.java` | Installs iOS from Apple's server; at full speed, then downloads the rest of its main files |
