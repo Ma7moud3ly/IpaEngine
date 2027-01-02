@@ -175,7 +175,7 @@ them.
 | `kernel/bsd_sysctl.cpp` | Fetches missing cache pages read by a copy-in. |
 | `kernel/codesign.cpp` | Completes a lazy file's code signature. |
 | `kernel/identity.cpp` | Accepts phone screens down to 16:9. |
-| `kernel/iokit.cpp` | Timeline: records the first frame shown. |
+| `kernel/iokit.cpp` | Timeline: records the first frame shown. A surface made around an app's memory gets its bytes (`wrapped_surface.h`). |
 | `kernel/ipc.cpp` | Timeline: records who sends messages to whom. |
 | `kernel/loader.cpp` | Lazy store: maps executables and the dyld cache in pieces; fetches the cache pages it reads and patches before the fault handler is set. |
 | `kernel/isa_compat.cpp` | Calls `old_cpu` for the atomic and half-precision instructions of processors without LSE and FP16 ([lse.md](lse.md)). |

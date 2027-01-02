@@ -58,6 +58,7 @@
 #include "trap.h"
 #include "vm.h"
 #include "wifi.h"
+#include "wrapped_surface.h"
 
 namespace idroid { extern char g_exe_path[1024]; }
 
@@ -4619,10 +4620,12 @@ bool extended_pixels(const Value& d, iosurface::Plane& plane) {
          ext_pixels_of(d, "IOSurfacePlaneExtendedPixelsOnBottom", &plane.ext_bottom);
 }
 
-bool surface_props(const std::string& ser, iosurface::Props* p) {
+// *memory: the app's own, to make the surface from (wrapped_surface.h), or 0.
+bool surface_props(const std::string& ser, iosurface::Props* p, uint64_t* memory) {
   Value d;
   if (!parse_matching(ser, &d, /*surface=*/true) || d.t != Value::kDict) return false;
   *p = {};
+  *memory = num_of(d, "IOSurfaceAddress");
   p->width = num_of(d, "IOSurfaceWidth");
   p->height = num_of(d, "IOSurfaceHeight");
   p->bytes_per_row = num_of(d, "IOSurfaceBytesPerRow");
@@ -5515,7 +5518,8 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         ILOG(kMissing, "IOSurface async method %u: accepted", selector);
       } else if (cls == "IOSurfaceRoot") {
         iosurface::Props props;
-        bool have = selector == 0 && surface_props(inband, &props);
+        uint64_t memory = 0;
+        bool have = selector == 0 && surface_props(inband, &props, &memory);
         if (selector == 0 && !have) { out.ret = kIOReturnBadArgument; return true; }
         std::vector<uint8_t> so;
         int32_t r = iosurface::method(selector, scalars, inband, have ? &props : nullptr, oscal, so);
@@ -5524,6 +5528,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           out.ret = r;
           return true;
         }
+        if (memory) wrapped_surface::fill(so, memory, props.alloc_size, trap::copy_in);
         if (ool_addr && ool_out) {
           if (so.size() > ool_out) {
             out.ret = kIOReturnNoSpace;
