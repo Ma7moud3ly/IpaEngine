@@ -274,8 +274,9 @@ app mode, `fwprep job` (`overlay/tools/fwprep/board.go`, `launchd.go`):
   `com.apple.frontboard.systemappservices`, `com.apple.frontboard.workspace`,
   `com.apple.UIKit.statusbarserver`, `com.apple.UIKit.KeyboardManagement.hosted` and
   `com.apple.SBUserNotification` left in its `MachServices`, and the names in `ipaBoardHeld` added:
-  services that are off. `startGeo` answers each request to `com.apple.geod` with an empty dictionary,
-  which `locationd` waits for; requests to the others stay unread;
+  services that are off. `answerAs` answers each request to `com.apple.geod` (`locationd` waits for it) and
+  to `com.apple.coremedia.endpointmanager.xpc`, `airplayd`'s (`audiomxd` waits for it when an app stops
+  looking for speakers), with an empty dictionary; requests to the others stay unread;
 - removes the ipa-launch job;
 - renames `AXSpringBoardServerInstance.framework` to `….ipa-board-off`. Accessibility loads it
   into the system app when the app comes to the foreground, and it links SpringBoardUI, which

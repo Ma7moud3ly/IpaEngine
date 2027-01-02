@@ -176,7 +176,7 @@ starts there took 7.1 s from the tap to the first picture of a Compose app.
   Android's limit is on. `IdleHelpers` ends eight helpers once they are idle: on the S23
   25 processes stay with an app open, and 28 for half a minute after an import.
 
-  `ipa-board` holds the names of four services that are off (`ipaBoardHeld`), and answers for `com.apple.geod`.
+  `ipa-board` holds the names of five services that are off (`ipaBoardHeld`), and answers for `com.apple.geod` and `airplayd`.
   Without them, the services that use them look them up again without end. On the Poco X3 NFC with a Compose
   app open (24 December 2026):
 
@@ -297,6 +297,7 @@ seconds after iOS starts are slower and do not count.
 | Hide the XPC services `backboardd` starts (`com.apple.datamigrator`, `UserFontManager` and others) | iOS waited for them and no app opened |
 | Turn off `logd_helper` alone | `logd` ended and started again without end; both are off now |
 | Turn off `geod` or `sleepd` | Other services kept asking for them and used the processor all the time. `geod` is off now, and `ipa-board` answers in its place; `sleepd` is off with the services that ask for it |
+| Keep `airplayd` on | One more process, and the first search for speakers after iOS starts took 10 to 12 s. `ipa-board` answers in its place: 5 to 22 ms |
 
 ## What is next
 

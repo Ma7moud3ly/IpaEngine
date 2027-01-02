@@ -50,7 +50,7 @@ func TestIPABoardServices(t *testing.T) {
 			t.Errorf("%s is missing", name)
 		}
 	}
-	for _, label := range []string{"com.apple.aonsensed", "com.apple.geod", "com.apple.biometrickitd.pearl", "com.apple.bluetoothd"} {
+	for _, label := range []string{"com.apple.aonsensed", "com.apple.geod", "com.apple.biometrickitd.pearl", "com.apple.bluetoothd", "com.apple.airplayd"} {
 		if ipaBoardJobs[label] {
 			t.Errorf("%s stays, and ipa-board has its service", label)
 		}
